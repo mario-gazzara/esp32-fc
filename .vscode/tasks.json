@@ -1,0 +1,21 @@
+{
+    "version": "2.0.0",
+    "tasks": [
+        {
+            "label": "build host tests",
+            "type": "shell",
+            "command": "make",
+            "args": ["-C", "${workspaceFolder}/test_host"],
+            "group": "build",
+            "problemMatcher": ["$gcc"]
+        },
+        {
+            "label": "run host tests",
+            "type": "shell",
+            "command": "make",
+            "args": ["-C", "${workspaceFolder}/test_host", "test"],
+            "group": { "kind": "test", "isDefault": true },
+            "problemMatcher": ["$gcc"]
+        }
+    ]
+}
