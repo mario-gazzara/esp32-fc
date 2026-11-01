@@ -26,13 +26,25 @@ constexpr uint8_t REG_WHO_AM_I = 0x75;
 constexpr uint8_t REG_PWR_MGMT_1 = 0x6B;
 constexpr uint8_t REG_ACCEL_XOUT_H = 0x3B;
 
-// Sensibilità dell'accelerometro con fondo scala ±2 g (impostazione di
-// fabbrica): 16384 conteggi = 1 g. Dal datasheet, tabella dell'accelerometro.
-constexpr float ACCEL_LSB_PER_G = 16384.0f;
+// Registri di configurazione (Register Map MPU-6500).
+constexpr uint8_t REG_SMPLRT_DIV = 0x19;    // 25: divisore della frequenza dati
+constexpr uint8_t REG_CONFIG = 0x1A;        // 26: filtro passa-basso del gyro
+constexpr uint8_t REG_GYRO_CONFIG = 0x1B;   // 27: fondo scala del gyro
+constexpr uint8_t REG_ACCEL_CONFIG = 0x1C;  // 28: fondo scala dell'accel
+constexpr uint8_t REG_ACCEL_CONFIG2 = 0x1D; // 29: filtro passa-basso dell'accel
 
-// Sensibilità del giroscopio con fondo scala ±250 °/s (impostazione di
-// fabbrica): 131 conteggi = 1 °/s. Dal datasheet, tabella del giroscopio.
-constexpr float GYRO_LSB_PER_DPS = 131.0f;
+// Sensibilità dell'accelerometro con fondo scala ±16 g (impostato in
+// configureMpu()): 2048 conteggi = 1 g. Dal datasheet, tabella
+// dell'accelerometro. (Con il ±2 g di fabbrica erano 16384.)
+constexpr float ACCEL_LSB_PER_G = 2048.0f;
+
+// Sensibilità del giroscopio con fondo scala ±2000 °/s (impostato in
+// configureMpu()): 16.4 conteggi = 1 °/s. Dal datasheet, tabella del
+// giroscopio. (Con il ±250 °/s di fabbrica erano 131.)
+constexpr float GYRO_LSB_PER_DPS = 16.4f;
+
+// Calibrazione: quante letture mediare all'avvio (1 ogni ms → ~1 secondo).
+constexpr int GYRO_CALIBRATION_SAMPLES = 1000;
 
 CrsfParser crsf;
 
@@ -47,6 +59,12 @@ int16_t accelZ = 0;
 int16_t gyroX = 0; // velocità di rotazione attorno a x, y, z (conteggi grezzi)
 int16_t gyroY = 0;
 int16_t gyroZ = 0;
+
+// Offset del giroscopio misurati da calibrateGyro(), in conteggi grezzi.
+// Partono da 0: finché non si calibra, non si corregge niente.
+float gyroOffsetX = 0;
+float gyroOffsetY = 0;
+float gyroOffsetZ = 0;
 
 uint32_t lastImuUs = 0;
 uint32_t lastPrintUs = 0;
@@ -71,11 +89,13 @@ uint32_t imuErrors = 0; // letture fallite nell'ultimo secondo
 //   Serial.printf("Total devices found: %d\n", nDevices);
 // }
 
-void writeRegister(uint8_t reg, uint8_t value) {
+// Restituisce true se il chip ha confermato la scrittura (endTransmission
+// restituisce 0 quando il chip ha risposto con l'ACK).
+bool writeRegister(uint8_t reg, uint8_t value) {
   Wire.beginTransmission(MPU_ADDR);
   Wire.write(reg);
   Wire.write(value);
-  Wire.endTransmission();
+  return Wire.endTransmission() == 0;
 }
 
 bool readRegisters(uint8_t reg, uint8_t *buffer, size_t length) {
@@ -106,10 +126,40 @@ void wakeUpMpu() {
   delay(100);
 }
 
+// Imposta il sensore per il volo. Ogni valore viene dalla Register Map:
+// cerca il nome del registro per vedere il significato di ogni bit.
+bool configureMpu() {
+  bool ok = true;
+
+  // Frequenza dei dati = 1 kHz / (1 + SMPLRT_DIV). Con 0 → 1000 misure al
+  // secondo, la stessa frequenza a cui le leggiamo nel loop().
+  ok = ok && writeRegister(REG_SMPLRT_DIV, 0x00);
+
+  // DLPF_CFG = 1 → filtro passa-basso del gyro a ~184 Hz. Taglia il rumore
+  // ad alta frequenza (vibrazioni) ma lascia passare i movimenti del drone.
+  ok = ok && writeRegister(REG_CONFIG, 0x01);
+
+  // Bit 4-3 (GYRO_FS_SEL) = 11 → ±2000 °/s. 0x18 = 0001 1000 in binario.
+  // Un drone in un flip ruota anche a 1000+ °/s: con ±250 andrebbe a fondo
+  // scala.
+  ok = ok && writeRegister(REG_GYRO_CONFIG, 0x18);
+
+  // Bit 4-3 (ACCEL_FS_SEL) = 11 → ±16 g. Colpi e vibrazioni dei motori
+  // possono superare abbondantemente i 2 g di fabbrica.
+  ok = ok && writeRegister(REG_ACCEL_CONFIG, 0x18);
+
+  // A_DLPF_CFG = 3 → filtro passa-basso dell'accel a ~41 Hz. L'accelerometro
+  // ci serve solo per capire "dov'è il basso", che cambia lentamente: lo
+  // filtriamo molto di più del gyro.
+  ok = ok && writeRegister(REG_ACCEL_CONFIG2, 0x03);
+
+  return ok;
+}
+
 bool readImu() {
   // L'accelerometro espone 3 valori per descrivere un'accelerazione.
   // Sono gli assi x, y, z del sensore, come disegnati sul modulo (z punta
-  // verso l'alto, quindi da fermo e in piano z ≈ +16384 = 1 g). Il passaggio
+  // verso l'alto, quindi da fermo e in piano z ≈ 1 g). Il passaggio
   // agli assi del drone (FRD) lo faremo più avanti. Siccome i registri possono
   // contenere soltanto un byte, questi 3 valori stanno su 6 registri
   // consecutivi perché il sensore misura su 16 bit e non su 8, per avere più
@@ -137,6 +187,46 @@ bool readImu() {
   gyroX = (data[8] << 8) | data[9];   // 0x43, 0x44
   gyroY = (data[10] << 8) | data[11]; // 0x45, 0x46
   gyroZ = (data[12] << 8) | data[13]; // 0x47, 0x48
+  return true;
+}
+
+// Misura l'offset del giroscopio: con il sensore fermo dovrebbe leggere 0,
+// quindi la media di tante letture è proprio il suo errore fisso.
+// IL SENSORE DEVE STARE FERMO durante la calibrazione (~1 secondo).
+bool calibrateGyro() {
+  Serial.println("Calibrazione giroscopio: non muovere il sensore...");
+
+  // int32_t perché la somma di 1000 valori a 16 bit non ci sta in un int16_t.
+  int32_t sumX = 0;
+  int32_t sumY = 0;
+  int32_t sumZ = 0;
+  int samples = 0;
+
+  for (int i = 0; i < GYRO_CALIBRATION_SAMPLES; i++) {
+    if (readImu()) {
+      sumX += gyroX;
+      sumY += gyroY;
+      sumZ += gyroZ;
+      samples++;
+    }
+    delay(1); // aspettiamo la misura successiva (1 kHz)
+  }
+
+  // Se metà delle letture è fallita il contatto non è affidabile: meglio non
+  // usare una media fatta su dati incompleti.
+  if (samples < GYRO_CALIBRATION_SAMPLES / 2) {
+    Serial.printf("Calibrazione fallita: solo %d letture riuscite su %d\n",
+                  samples, GYRO_CALIBRATION_SAMPLES);
+    return false;
+  }
+
+  gyroOffsetX = (float)sumX / samples;
+  gyroOffsetY = (float)sumY / samples;
+  gyroOffsetZ = (float)sumZ / samples;
+
+  Serial.printf("Offset gyro [dps]: x=%.2f y=%.2f z=%.2f (%d letture)\n",
+                gyroOffsetX / GYRO_LSB_PER_DPS, gyroOffsetY / GYRO_LSB_PER_DPS,
+                gyroOffsetZ / GYRO_LSB_PER_DPS, samples);
   return true;
 }
 
@@ -176,6 +266,13 @@ void setup() {
       "esp32-fc: in ascolto CRSF su UART2 (RX=16, TX=17, 420000 baud)");
 
   wakeUpMpu();
+
+  if (!configureMpu()) {
+    Serial.println("Errore nella configurazione dell'MPU6500 (contatto?)");
+  }
+  delay(100); // lasciamo assestare i filtri dopo la nuova configurazione
+
+  calibrateGyro();
 }
 
 void loop() {
@@ -201,9 +298,10 @@ void loop() {
     float ay = accelY / ACCEL_LSB_PER_G;
     float az = accelZ / ACCEL_LSB_PER_G;
 
-    float gx = gyroX / GYRO_LSB_PER_DPS;
-    float gy = gyroY / GYRO_LSB_PER_DPS;
-    float gz = gyroZ / GYRO_LSB_PER_DPS;
+    // Togliamo l'offset misurato in calibrazione, poi convertiamo in °/s.
+    float gx = (gyroX - gyroOffsetX) / GYRO_LSB_PER_DPS;
+    float gy = (gyroY - gyroOffsetY) / GYRO_LSB_PER_DPS;
+    float gz = (gyroZ - gyroOffsetZ) / GYRO_LSB_PER_DPS;
 
     Serial.printf("Accel [g]: x=%6.2f y=%6.2f z=%6.2f   "
                   "Gyro [dps]: x=%7.1f y=%7.1f z=%7.1f\n",
