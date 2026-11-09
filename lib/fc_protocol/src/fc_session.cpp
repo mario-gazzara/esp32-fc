@@ -1,0 +1,68 @@
+#include "fc_session.h"
+
+namespace fcp {
+
+Session::Reply Session::handleFrame(uint8_t type, const uint8_t *payload,
+                                    size_t length, uint32_t nowUs) {
+  switch (type) {
+  case HELLO: {
+    uint8_t version;
+    if (!decodeHello(payload, length, version))
+      return Reply::None;
+
+    // Ci colleghiamo anche se la versione è diversa: INFO dice al PC la
+    // nostra, e sta all'interfaccia avvisare che non combaciano.
+    isConnected = true;
+    lastHelloUs = nowUs;
+    return Reply::Info;
+  }
+
+  case SET_STREAMS: {
+    SetStreamsMsg msg;
+    if (!isConnected || !decodeSetStreams(payload, length, msg))
+      return Reply::None;
+
+    streams.imuHz = msg.imuHz > MAX_IMU_HZ ? MAX_IMU_HZ : msg.imuHz;
+    streams.rcHz = msg.rcHz > MAX_RC_HZ ? MAX_RC_HZ : msg.rcHz;
+    return Reply::None;
+  }
+
+  case SET_ALIGNMENT: {
+    uint8_t alignment;
+    if (!isConnected || !decodeSetAlignment(payload, length, alignment) ||
+        alignment >= ALIGNMENT_COUNT)
+      return Reply::None;
+
+    hasAlignment = true;
+    requestedAlignment = alignment;
+    return Reply::None;
+  }
+
+  default:
+    // Tipo che non conosciamo (magari di una versione più nuova): ignorato.
+    return Reply::None;
+  }
+}
+
+bool Session::takeAlignment(uint8_t &alignment) {
+  if (!hasAlignment)
+    return false;
+
+  hasAlignment = false;
+  alignment = requestedAlignment;
+  return true;
+}
+
+void Session::update(uint32_t nowUs) {
+  // Sottrazione tra unsigned: funziona anche quando micros() riparte da zero,
+  // come in Interval.
+  if (isConnected && nowUs - lastHelloUs >= TIMEOUT_US)
+    disconnect();
+}
+
+void Session::disconnect() {
+  isConnected = false;
+  streams = SetStreamsMsg{0, 0};
+}
+
+} // namespace fcp

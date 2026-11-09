@@ -42,6 +42,7 @@ CompileFlags:
     - -Ilib/crsf_parser/src
     - -Ilib/mpu6500_math/src
     - -Ilib/interval/src
+    - -Ilib/fc_protocol/src
     - -Itest/common
     - -Itest_host/third_party
 ---
@@ -53,3 +54,15 @@ If:
 CompileFlags:
   Add:
     - -I/Users/mariogazzara/.platformio/packages/framework-arduinoespressif32/libraries/Wire/src
+---
+# Test Unity in test/: PlatformIO li compila solo con `pio test`, quindi non
+# sono nel compile_commands.json e clangd non trova le librerie né unity.h.
+If:
+  PathMatch: test/test_.*
+CompileFlags:
+  Add:
+    - -Ilib/crsf_parser/src
+    - -Ilib/mpu6500_math/src
+    - -Ilib/interval/src
+    - -Ilib/fc_protocol/src
+    - -I.pio/libdeps/native/Unity/src

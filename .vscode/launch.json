@@ -42,6 +42,17 @@
             "preLaunchTask": "build host tests"
         },
         {
+            "name": "Debug host tests fc_protocol (doctest)",
+            "type": "cppdbg",
+            "request": "launch",
+            "program": "${workspaceFolder}/test_host/build/fc_protocol_tests",
+            "args": [],
+            "cwd": "${workspaceFolder}/test_host",
+            "stopAtEntry": false,
+            "MIMode": "lldb",
+            "preLaunchTask": "build host tests"
+        },
+        {
             "type": "platformio-debug",
             "request": "launch",
             "name": "PIO Debug",
