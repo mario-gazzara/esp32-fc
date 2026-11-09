@@ -1,0 +1,74 @@
+import { z } from "zod";
+
+/**
+ * I messaggi del WebSocket /api/ws, uno per evento, distinti dal campo "type".
+ * Stessa forma di app/core/schemas/telemetry_schema.py nel backend.
+ */
+
+const vector3Schema = z.object({ x: z.number(), y: z.number(), z: z.number() });
+
+export const linkStateSchema = z.object({
+  type: z.literal("link"),
+  // closed: nessuna porta. text: il drone stampa testo. binary: parla il protocollo.
+  mode: z.enum(["closed", "text", "binary"]),
+  port: z.string().nullable(),
+  firmware: z
+    .object({ protocol_version: z.number(), name: z.string() })
+    .nullable(),
+  error: z.string().nullable(),
+});
+
+export const imuEventSchema = z.object({
+  type: z.literal("imu"),
+  time_us: z.number(),
+  accel: vector3Schema, // g
+  gyro: vector3Schema, // °/s
+});
+
+export const rcEventSchema = z.object({
+  type: z.literal("rc"),
+  time_us: z.number(),
+  channels: z.array(z.number()), // grezzi CRSF: 172-1811, 0 = mai ricevuto
+  frames_per_second: z.number(),
+});
+
+export const statusEventSchema = z.object({
+  type: z.literal("status"),
+  imu_reads: z.number(),
+  imu_errors: z.number(),
+  loop_max_us: z.number(),
+  uptime_ms: z.number(),
+});
+
+export const logEventSchema = z.object({
+  type: z.literal("log"),
+  level: z.enum(["debug", "info", "warning", "error"]),
+  text: z.string(),
+  // frame: messaggio LOG del protocollo. text: riga stampata in modalità testo.
+  source: z.enum(["frame", "text"]),
+});
+
+// Come è montata l'IMU (0-7, vedi features/alignment). Il drone lo manda a ogni
+// connessione, circa una volta al secondo e dopo ogni modifica.
+export const configEventSchema = z.object({
+  type: z.literal("config"),
+  alignment: z.number().int().min(0).max(7),
+});
+
+export const droneEventSchema = z.discriminatedUnion("type", [
+  linkStateSchema,
+  imuEventSchema,
+  rcEventSchema,
+  statusEventSchema,
+  logEventSchema,
+  configEventSchema,
+]);
+
+export type Vector3 = z.infer<typeof vector3Schema>;
+export type LinkState = z.infer<typeof linkStateSchema>;
+export type ImuEvent = z.infer<typeof imuEventSchema>;
+export type RcEvent = z.infer<typeof rcEventSchema>;
+export type StatusEvent = z.infer<typeof statusEventSchema>;
+export type LogEvent = z.infer<typeof logEventSchema>;
+export type ConfigEvent = z.infer<typeof configEventSchema>;
+export type DroneEvent = z.infer<typeof droneEventSchema>;

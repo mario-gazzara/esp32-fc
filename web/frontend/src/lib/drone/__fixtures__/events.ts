@@ -1,0 +1,45 @@
+// Messaggi come li manda il backend (stessi valori dei suoi test in
+// web/backend/tests/core/test_api.py).
+export const LINK_BINARY = {
+  type: "link",
+  mode: "binary",
+  port: "/dev/cu.usbserial-0001",
+  firmware: { protocol_version: 1, name: "esp32-fc" },
+  error: null,
+};
+
+export const IMU = {
+  type: "imu",
+  time_us: 42,
+  accel: { x: 0, y: -0.5, z: 1 },
+  gyro: { x: 10, y: -2.5, z: 0.25 },
+};
+
+export const RC = {
+  type: "rc",
+  time_us: 1000000,
+  channels: [
+    172, 992, 1811, 992, 172, 1811, 992, 992, 0, 1, 2, 3, 1000, 2000, 2047, 500,
+  ],
+  frames_per_second: 150,
+};
+
+export const STATUS = {
+  type: "status",
+  imu_reads: 1000,
+  imu_errors: 3,
+  loop_max_us: 420,
+  uptime_ms: 61000,
+};
+
+export const LOG_FRAME = {
+  type: "log",
+  level: "warning",
+  text: "gyro 0.5 °/s",
+  source: "frame",
+};
+
+export const CONFIG = {
+  type: "config",
+  alignment: 3,
+};
