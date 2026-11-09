@@ -13,9 +13,13 @@ constexpr int CRSF_TX_PIN =
     17; // TX dell'ESP32 -> RX della ricevente (telemetria)
 constexpr uint32_t CRSF_BAUD = 420000;
 
+// I2C: pin di default di Wire sull'ESP32. 400 kHz (fast mode), supportato
+// dall'MPU6500.
+constexpr int I2C_SDA_PIN = 21;
+constexpr int I2C_SCL_PIN = 22;
+constexpr uint32_t I2C_FREQ_HZ = 400000;
+
 constexpr uint32_t REPORT_INTERVAL_US = 1000000; // stampa stato ogni secondo
-constexpr uint32_t LINK_TIMEOUT_US =
-    500000; // nessun frame da 500 ms = link perso
 
 constexpr uint32_t IMU_INTERVAL_US =
     1000; // leggo il sensore ogni 1 ms → 1000 volte al secondo
@@ -28,8 +32,6 @@ constexpr int GYRO_CALIBRATION_SAMPLES = 1000;
 CrsfParser crsf;
 Mpu6500 imu;
 
-uint32_t packetsInWindow = 0;
-uint32_t lastPacketUs = 0;
 uint32_t lastReportUs = 0;
 
 uint32_t lastImuUs = 0;
@@ -66,35 +68,18 @@ void startImu() {
 }
 
 void readCrsf() {
-  // Svuota tutto quello che c'è nel buffer: feed() torna true solo sul
-  // byte che chiude un frame RC valido.
+  // Svuota tutto quello che c'è nel buffer: il parser aggiorna i canali
+  // (crsf.channel(i)) ogni volta che completa un frame RC valido.
   while (Serial2.available() > 0) {
-    if (crsf.feed(static_cast<uint8_t>(Serial2.read()))) {
-      packetsInWindow++;
-      lastPacketUs = micros();
-    }
+    crsf.feed(static_cast<uint8_t>(Serial2.read()));
   }
-}
-
-void reportStatus(uint32_t now) {
-  bool linkUp = lastPacketUs != 0 && (now - lastPacketUs) < LINK_TIMEOUT_US;
-
-  // Serial.printf("link=%s  frame/s=%lu  ch:", linkUp ? "OK " : "LOST",
-  //               static_cast<unsigned long>(packetsInWindow));
-
-  // for (int i = 0; i < CrsfParser::MAX_CHANNELS; i++)
-  //   Serial.printf(" %4u", crsf.channel(i));
-
-  // Serial.println();
-
-  packetsInWindow = 0;
 }
 
 void setup() {
   Serial.begin(115200);
-  // SDA=21, SCL=22 sull'ESP32 DevKitC. 400 kHz (fast mode), supportato
-  // dall'MPU6500: una lettura da 6 byte dura ~0.25 ms invece di ~1 ms.
-  Wire.begin(21, 22, 400000);
+  // Una lettura dell'IMU (14 byte) dura ~0.4 ms a 400 kHz invece di ~1.6 ms
+  // a 100 kHz: con una lettura ogni ms, a 100 kHz non ci staremmo.
+  Wire.begin(I2C_SDA_PIN, I2C_SCL_PIN, I2C_FREQ_HZ);
 
   Serial2.begin(CRSF_BAUD, SERIAL_8N1, CRSF_RX_PIN, CRSF_TX_PIN);
 
@@ -134,7 +119,6 @@ void loop() {
   // Lento: report ogni secondo
   if (now - lastReportUs >= REPORT_INTERVAL_US) {
     lastReportUs = now;
-    reportStatus(now);
     Serial.printf("IMU: letture/s=%lu  errori/s=%lu\n", (unsigned long)imuReads,
                   (unsigned long)imuErrors);
     imuReads = 0;
