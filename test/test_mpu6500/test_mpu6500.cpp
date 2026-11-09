@@ -153,6 +153,87 @@ void test_calibrated_gyro_reads_zero_at_rest() {
   TEST_ASSERT_FLOAT_WITHIN(TOL, 0.0f, g.z);
 }
 
+// ---------- toBody ----------
+
+// Il montaggio della breadboard: avanti = -y, destra = -x, giù = -z del chip.
+static const BoardAlignment ALIGNMENT = {
+    {Axis::Y, -1}, {Axis::X, -1}, {Axis::Z, -1}};
+
+void test_body_follows_board_alignment() {
+  // Valori tutti diversi: un asse scambiato o un segno sbagliato si vede.
+  Vec3 body = toBody({1, 2, 3}, ALIGNMENT);
+  TEST_ASSERT_FLOAT_WITHIN(TOL, -2.0f, body.x);
+  TEST_ASSERT_FLOAT_WITHIN(TOL, -1.0f, body.y);
+  TEST_ASSERT_FLOAT_WITHIN(TOL, -3.0f, body.z);
+}
+
+void test_body_flat_at_rest_reads_minus_1g_down() {
+  // Chip in piano: il cielo è +z del chip, quindi in FRD (z giù) -1 g.
+  Vec3 body = toBody({0, 0, 1}, ALIGNMENT);
+  TEST_ASSERT_FLOAT_WITHIN(TOL, 0.0f, body.x);
+  TEST_ASSERT_FLOAT_WITHIN(TOL, 0.0f, body.y);
+  TEST_ASSERT_FLOAT_WITHIN(TOL, -1.0f, body.z);
+}
+
+void test_body_identity_alignment_changes_nothing() {
+  const BoardAlignment identity = {
+      {Axis::X, 1}, {Axis::Y, 1}, {Axis::Z, 1}};
+  Vec3 body = toBody({1, 2, 3}, identity);
+  TEST_ASSERT_FLOAT_WITHIN(TOL, 1.0f, body.x);
+  TEST_ASSERT_FLOAT_WITHIN(TOL, 2.0f, body.y);
+  TEST_ASSERT_FLOAT_WITHIN(TOL, 3.0f, body.z);
+}
+
+// ---------- boardAlignmentFromCode ----------
+
+// Il chip visto dal drone: che direzione (in FRD) prende un suo asse.
+static Vec3 chipAxisInBody(uint8_t code, const Vec3 &chipAxis) {
+  return toBody(chipAxis, boardAlignmentFromCode(code));
+}
+
+static float determinant(uint8_t code) {
+  Vec3 x = chipAxisInBody(code, {1, 0, 0});
+  Vec3 y = chipAxisInBody(code, {0, 1, 0});
+  Vec3 z = chipAxisInBody(code, {0, 0, 1});
+  return x.x * (y.y * z.z - y.z * z.y) - x.y * (y.x * z.z - y.z * z.x) +
+         x.z * (y.x * z.y - y.y * z.x);
+}
+
+void test_alignment_3_is_the_breadboard() {
+  BoardAlignment a = boardAlignmentFromCode(3);
+  TEST_ASSERT_TRUE(a.forward.from == Axis::Y && a.forward.sign == -1);
+  TEST_ASSERT_TRUE(a.right.from == Axis::X && a.right.sign == -1);
+  TEST_ASSERT_TRUE(a.down.from == Axis::Z && a.down.sign == -1);
+}
+
+void test_alignment_x_arrow_points_where_it_says() {
+  // Per codice: dove deve finire la freccia X del chip (avanti, destra,
+  // dietro, sinistra), sia a faccia in su sia capovolto.
+  const Vec3 arrow[4] = {{1, 0, 0}, {0, 1, 0}, {-1, 0, 0}, {0, -1, 0}};
+
+  for (uint8_t code = 0; code < 8; code++) {
+    Vec3 x = chipAxisInBody(code, {1, 0, 0});
+    TEST_ASSERT_FLOAT_WITHIN(TOL, arrow[code & 3].x, x.x);
+    TEST_ASSERT_FLOAT_WITHIN(TOL, arrow[code & 3].y, x.y);
+    TEST_ASSERT_FLOAT_WITHIN(TOL, arrow[code & 3].z, x.z);
+  }
+}
+
+void test_alignment_chip_z_up_or_down() {
+  for (uint8_t code = 0; code < 8; code++) {
+    // z del chip: verso l'alto (FRD z = -1) a faccia in su, giù capovolto.
+    Vec3 z = chipAxisInBody(code, {0, 0, 1});
+    TEST_ASSERT_FLOAT_WITHIN(TOL, code < 4 ? -1.0f : 1.0f, z.z);
+  }
+}
+
+void test_alignment_every_code_is_a_rotation() {
+  // Determinante +1: assi tutti diversi e terna destrorsa. Uno specchio (-1)
+  // farebbe girare il drone al contrario su un asse.
+  for (uint8_t code = 0; code < 8; code++)
+    TEST_ASSERT_FLOAT_WITHIN(TOL, 1.0f, determinant(code));
+}
+
 // ---------- runner ----------
 
 static int runAllTests() {
@@ -168,6 +249,13 @@ static int runAllTests() {
   RUN_TEST(test_calibration_is_average_in_dps);
   RUN_TEST(test_calibration_full_scale_does_not_overflow);
   RUN_TEST(test_calibrated_gyro_reads_zero_at_rest);
+  RUN_TEST(test_body_follows_board_alignment);
+  RUN_TEST(test_body_flat_at_rest_reads_minus_1g_down);
+  RUN_TEST(test_body_identity_alignment_changes_nothing);
+  RUN_TEST(test_alignment_3_is_the_breadboard);
+  RUN_TEST(test_alignment_x_arrow_points_where_it_says);
+  RUN_TEST(test_alignment_chip_z_up_or_down);
+  RUN_TEST(test_alignment_every_code_is_a_rotation);
   return UNITY_END();
 }
 

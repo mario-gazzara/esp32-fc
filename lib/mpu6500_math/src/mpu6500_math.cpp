@@ -19,7 +19,7 @@ RawSample decodeSample(const uint8_t *data) {
 
   // Accelerometro: gli assi x, y, z del sensore, come disegnati sul modulo
   // (z punta verso l'alto, quindi da fermo e in piano z ≈ 1 g). Il passaggio
-  // agli assi del drone (FRD) lo faremo più avanti.
+  // agli assi del drone (FRD) lo fa toBody().
   raw.accel.x = readBigEndian16(&data[0]); // 0x3B, 0x3C
   raw.accel.y = readBigEndian16(&data[2]); // 0x3D, 0x3E
   raw.accel.z = readBigEndian16(&data[4]); // 0x3F, 0x40
@@ -63,3 +63,48 @@ Vec3 GyroCalibration::offsetDps() const {
 }
 
 } // namespace mpu6500
+
+// Il valore dell'asse del chip scelto da "map", con il suo segno.
+static float pick(const Vec3 &chip, const AxisMap &map) {
+  float value = 0;
+
+  switch (map.from) {
+  case Axis::X:
+    value = chip.x;
+    break;
+  case Axis::Y:
+    value = chip.y;
+    break;
+  case Axis::Z:
+    value = chip.z;
+    break;
+  }
+
+  return map.sign * value;
+}
+
+Vec3 toBody(const Vec3 &chip, const BoardAlignment &alignment) {
+  return {pick(chip, alignment.forward), pick(chip, alignment.right),
+          pick(chip, alignment.down)};
+}
+
+BoardAlignment boardAlignmentFromCode(uint8_t code) {
+  // Ricavati a mano dagli assi del chip visti dal drone: z del chip verso
+  // l'alto (o verso il basso se capovolto), x dove dice la freccia, y di
+  // conseguenza (y = z × x, come in ogni terna destrorsa). I test controllano
+  // che ognuno sia una rotazione vera e che la freccia finisca dove deve.
+  static const BoardAlignment ALIGNMENTS[8] = {
+      // faccia in su
+      {{Axis::X, +1}, {Axis::Y, -1}, {Axis::Z, -1}}, // 0: X avanti
+      {{Axis::Y, +1}, {Axis::X, +1}, {Axis::Z, -1}}, // 1: X a destra
+      {{Axis::X, -1}, {Axis::Y, +1}, {Axis::Z, -1}}, // 2: X dietro
+      {{Axis::Y, -1}, {Axis::X, -1}, {Axis::Z, -1}}, // 3: X a sinistra
+      // capovolto
+      {{Axis::X, +1}, {Axis::Y, +1}, {Axis::Z, +1}}, // 4: X avanti
+      {{Axis::Y, -1}, {Axis::X, +1}, {Axis::Z, +1}}, // 5: X a destra
+      {{Axis::X, -1}, {Axis::Y, -1}, {Axis::Z, +1}}, // 6: X dietro
+      {{Axis::Y, +1}, {Axis::X, -1}, {Axis::Z, +1}}, // 7: X a sinistra
+  };
+
+  return ALIGNMENTS[code & 7];
+}

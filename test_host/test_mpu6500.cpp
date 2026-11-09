@@ -141,3 +141,84 @@ TEST_SUITE("GyroCalibration") {
     CHECK(g.z == doctest::Approx(0.0));
   }
 }
+
+TEST_SUITE("toBody") {
+  // Il montaggio della breadboard: avanti = -y, destra = -x, giù = -z del chip.
+  const BoardAlignment ALIGNMENT = {
+      {Axis::Y, -1}, {Axis::X, -1}, {Axis::Z, -1}};
+
+  TEST_CASE("segue l'allineamento della scheda") {
+    Vec3 body = toBody({1, 2, 3}, ALIGNMENT);
+    CHECK(body.x == doctest::Approx(-2.0));
+    CHECK(body.y == doctest::Approx(-1.0));
+    CHECK(body.z == doctest::Approx(-3.0));
+  }
+
+  TEST_CASE("in piano e fermo: -1 g verso il basso") {
+    Vec3 body = toBody({0, 0, 1}, ALIGNMENT);
+    CHECK(body.x == doctest::Approx(0.0));
+    CHECK(body.y == doctest::Approx(0.0));
+    CHECK(body.z == doctest::Approx(-1.0));
+  }
+
+  TEST_CASE("l'allineamento identità non cambia niente") {
+    const BoardAlignment identity = {
+        {Axis::X, 1}, {Axis::Y, 1}, {Axis::Z, 1}};
+    Vec3 body = toBody({1, 2, 3}, identity);
+    CHECK(body.x == doctest::Approx(1.0));
+    CHECK(body.y == doctest::Approx(2.0));
+    CHECK(body.z == doctest::Approx(3.0));
+  }
+}
+
+namespace {
+
+// Il chip visto dal drone: che direzione (in FRD) prende un suo asse.
+Vec3 chipAxisInBody(uint8_t code, const Vec3 &chipAxis) {
+  return toBody(chipAxis, boardAlignmentFromCode(code));
+}
+
+float determinant(uint8_t code) {
+  Vec3 x = chipAxisInBody(code, {1, 0, 0});
+  Vec3 y = chipAxisInBody(code, {0, 1, 0});
+  Vec3 z = chipAxisInBody(code, {0, 0, 1});
+  return x.x * (y.y * z.z - y.z * z.y) - x.y * (y.x * z.z - y.z * z.x) +
+         x.z * (y.x * z.y - y.y * z.x);
+}
+
+} // namespace
+
+TEST_SUITE("boardAlignmentFromCode") {
+  TEST_CASE("3 è il montaggio della breadboard") {
+    BoardAlignment a = boardAlignmentFromCode(3);
+    CHECK((a.forward.from == Axis::Y && a.forward.sign == -1));
+    CHECK((a.right.from == Axis::X && a.right.sign == -1));
+    CHECK((a.down.from == Axis::Z && a.down.sign == -1));
+  }
+
+  TEST_CASE("la freccia X finisce dove dice il codice") {
+    const Vec3 arrow[4] = {{1, 0, 0}, {0, 1, 0}, {-1, 0, 0}, {0, -1, 0}};
+    for (uint8_t code = 0; code < 8; code++) {
+      CAPTURE(int(code));
+      Vec3 x = chipAxisInBody(code, {1, 0, 0});
+      CHECK(x.x == doctest::Approx(arrow[code & 3].x));
+      CHECK(x.y == doctest::Approx(arrow[code & 3].y));
+      CHECK(x.z == doctest::Approx(arrow[code & 3].z));
+    }
+  }
+
+  TEST_CASE("z del chip in su, o in giù se capovolto") {
+    for (uint8_t code = 0; code < 8; code++) {
+      CAPTURE(int(code));
+      CHECK(chipAxisInBody(code, {0, 0, 1}).z ==
+            doctest::Approx(code < 4 ? -1.0 : 1.0));
+    }
+  }
+
+  TEST_CASE("ogni codice è una rotazione (determinante +1)") {
+    for (uint8_t code = 0; code < 8; code++) {
+      CAPTURE(int(code));
+      CHECK(determinant(code) == doctest::Approx(1.0));
+    }
+  }
+}

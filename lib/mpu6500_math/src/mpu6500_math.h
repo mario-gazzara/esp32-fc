@@ -8,6 +8,36 @@ struct Vec3 {
   float x, y, z;
 };
 
+// Da quale asse del chip prendere un asse del drone, e con che segno.
+enum class Axis : uint8_t { X, Y, Z };
+
+struct AxisMap {
+  Axis from;   // asse del chip
+  int8_t sign; // +1 o -1
+};
+
+// Come è montato il chip sul drone: per ogni asse del drone (FRD: x avanti,
+// y destra, z giù) dice quale asse del chip leggere. È l'"allineamento
+// scheda" di Betaflight. Si ricava a mano: da fermo l'accelerometro segna
+// +1 g sull'asse che punta al cielo.
+struct BoardAlignment {
+  AxisMap forward;
+  AxisMap right;
+  AxisMap down;
+};
+
+// Da assi del chip ad assi del drone. Vale per accelerometro e giroscopio:
+// sono assi fisici dello stesso chip.
+Vec3 toBody(const Vec3 &chip, const BoardAlignment &alignment);
+
+// I montaggi possibili, numerati come li sceglie l'interfaccia (0-7):
+//   bit 0-1: dove punta la freccia X stampata sul chip, rispetto al muso
+//            (0 avanti, 1 destra, 2 dietro, 3 sinistra)
+//   bit 2:   chip capovolto (componenti verso il basso)
+// Sono i giri di 90° e il capovolgimento: niente angoli intermedi. Di un
+// valore oltre 7 contano solo i 3 bit bassi.
+BoardAlignment boardAlignmentFromCode(uint8_t code);
+
 // Parte "pura" del driver MPU6500: niente Arduino, niente Wire, solo conti.
 // Per questo si può testare in locale sul Mac (pio test -e native).
 // La parte che parla con il sensore è la classe Mpu6500 (lib/mpu6500).
