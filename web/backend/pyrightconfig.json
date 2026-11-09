@@ -1,0 +1,12 @@
+{
+  "include": ["src/app", "tests"],
+  "extraPaths": ["src"],
+  "venvPath": ".",
+  "venv": ".venv",
+  "pythonVersion": "3.14",
+
+  // Strict ovunque, così editor e `make check` danno lo stesso verdetto. I test
+  // si dichiarano `# pyright: standard` in testa: annotare ogni fixture di
+  // pytest costerebbe rumore senza dire nulla di utile.
+  "typeCheckingMode": "strict"
+}

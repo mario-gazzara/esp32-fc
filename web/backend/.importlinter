@@ -1,0 +1,41 @@
+[importlinter]
+root_packages =
+    app
+include_external_packages = True
+
+[importlinter:contract:1]
+name = The protocol is pure: no serial, no web, nothing else of the app
+type = forbidden
+source_modules =
+    app.protocol
+forbidden_modules =
+    app.core
+    app.platform
+    serial
+    fastapi
+    starlette
+
+[importlinter:contract:2]
+name = Routers only know services, schemas and mappers
+type = forbidden
+# Solo import diretti: deps.py deve vedere i servizi, e ogni router importa deps.
+allow_indirect_imports = True
+source_modules =
+    app.core.api
+forbidden_modules =
+    app.protocol
+    serial
+
+[importlinter:contract:3]
+name = Services never speak HTTP
+type = forbidden
+# Solo import diretti: i servizi alzano gli AppError di platform.errors, che sta
+# accanto al loro handler FastAPI.
+allow_indirect_imports = True
+source_modules =
+    app.core.services
+forbidden_modules =
+    app.core.api
+    app.core.schemas
+    app.core.mappers
+    fastapi

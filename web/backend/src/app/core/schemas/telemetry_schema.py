@@ -1,0 +1,57 @@
+"""I messaggi del WebSocket: un oggetto JSON per evento, distinto dal campo "type"."""
+
+from typing import Annotated, Literal
+
+from pydantic import BaseModel, Field
+
+from app.core.schemas.link_schema import LinkRead
+
+
+class Vector3(BaseModel):
+    x: float
+    y: float
+    z: float
+
+
+class ImuEvent(BaseModel):
+    type: Literal["imu"] = "imu"
+    time_us: int
+    accel: Vector3  # g
+    gyro: Vector3  # °/s
+
+
+class RcEvent(BaseModel):
+    type: Literal["rc"] = "rc"
+    time_us: int
+    channels: list[int]  # grezzi CRSF: 172-1811, 0 = mai ricevuto
+    frames_per_second: int
+
+
+class StatusEvent(BaseModel):
+    type: Literal["status"] = "status"
+    imu_reads: int
+    imu_errors: int
+    loop_max_us: int
+    uptime_ms: int
+
+
+class LogEvent(BaseModel):
+    """Un messaggio del drone: frame LOG in binario, riga stampata in modalità testo."""
+
+    type: Literal["log"] = "log"
+    level: Literal["debug", "info", "warning", "error"]
+    text: str
+    source: Literal["frame", "text"]
+
+
+class ConfigEvent(BaseModel):
+    """Le impostazioni del drone: alla connessione e a ogni cambio."""
+
+    type: Literal["config"] = "config"
+    alignment: int  # 0-7, vedi AlignmentWrite
+
+
+type TelemetryEvent = Annotated[
+    LinkRead | ImuEvent | RcEvent | StatusEvent | LogEvent | ConfigEvent,
+    Field(discriminator="type"),
+]
