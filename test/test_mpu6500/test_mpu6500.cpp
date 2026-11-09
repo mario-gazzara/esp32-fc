@@ -1,0 +1,183 @@
+// Test Unity della libreria mpu6500_math (la parte del driver MPU6500 che non
+// dipende da Arduino). Gira sia in locale (pio test -e native) sia sulla
+// scheda (pio test -e esp32dev).
+#include <unity.h>
+
+#include "mpu6500_math.h"
+
+using namespace mpu6500;
+
+// Tolleranza per i confronti tra float: i valori arrivano a ~2000 °/s e un
+// float ha circa 7 cifre significative.
+constexpr float TOL = 1e-3f;
+
+void setUp() {}
+void tearDown() {}
+
+static RawSample rawWithGyro(int16_t x, int16_t y, int16_t z) {
+  RawSample raw = {};
+  raw.gyro = {x, y, z};
+  return raw;
+}
+
+// ---------- decodeSample ----------
+
+void test_decode_reads_big_endian_axes_in_order() {
+  // Ogni valore ha byte diversi: assi scambiati o byte alto/basso invertiti
+  // si vedono subito.
+  const uint8_t data[SAMPLE_BYTES] = {
+      0x01, 0x02, 0x03, 0x04, 0x05, 0x06, // accel x, y, z
+      0xAA, 0xBB,                         // temperatura
+      0x07, 0x08, 0x09, 0x0A, 0x0B, 0x0C, // gyro x, y, z
+  };
+  RawSample raw = decodeSample(data);
+  TEST_ASSERT_EQUAL_INT16(0x0102, raw.accel.x);
+  TEST_ASSERT_EQUAL_INT16(0x0304, raw.accel.y);
+  TEST_ASSERT_EQUAL_INT16(0x0506, raw.accel.z);
+  TEST_ASSERT_EQUAL_INT16(0x0708, raw.gyro.x);
+  TEST_ASSERT_EQUAL_INT16(0x090A, raw.gyro.y);
+  TEST_ASSERT_EQUAL_INT16(0x0B0C, raw.gyro.z);
+}
+
+void test_decode_negative_values_twos_complement() {
+  const uint8_t data[SAMPLE_BYTES] = {
+      0xFF, 0xFF, // -1
+      0x80, 0x00, // -32768, il più negativo
+      0x7F, 0xFF, // 32767, il più positivo
+      0x00, 0x00, // temperatura
+      0xF8, 0x00, // -2048
+      0xFF, 0x5C, // -164
+      0x00, 0x00, // 0
+  };
+  RawSample raw = decodeSample(data);
+  TEST_ASSERT_EQUAL_INT16(-1, raw.accel.x);
+  TEST_ASSERT_EQUAL_INT16(-32768, raw.accel.y);
+  TEST_ASSERT_EQUAL_INT16(32767, raw.accel.z);
+  TEST_ASSERT_EQUAL_INT16(-2048, raw.gyro.x);
+  TEST_ASSERT_EQUAL_INT16(-164, raw.gyro.y);
+  TEST_ASSERT_EQUAL_INT16(0, raw.gyro.z);
+}
+
+void test_decode_ignores_temperature() {
+  uint8_t a[SAMPLE_BYTES] = {1, 2, 3, 4, 5, 6, 0x00, 0x00, 7, 8, 9, 10, 11, 12};
+  uint8_t b[SAMPLE_BYTES] = {1, 2, 3, 4, 5, 6, 0xFF, 0xFF, 7, 8, 9, 10, 11, 12};
+  RawSample ra = decodeSample(a);
+  RawSample rb = decodeSample(b);
+  TEST_ASSERT_EQUAL_INT16(ra.accel.x, rb.accel.x);
+  TEST_ASSERT_EQUAL_INT16(ra.accel.y, rb.accel.y);
+  TEST_ASSERT_EQUAL_INT16(ra.accel.z, rb.accel.z);
+  TEST_ASSERT_EQUAL_INT16(ra.gyro.x, rb.gyro.x);
+  TEST_ASSERT_EQUAL_INT16(ra.gyro.y, rb.gyro.y);
+  TEST_ASSERT_EQUAL_INT16(ra.gyro.z, rb.gyro.z);
+}
+
+// ---------- accelToG ----------
+
+void test_accel_2048_counts_is_1g() {
+  RawSample raw = {};
+  raw.accel = {2048, -2048, 0};
+  Vec3 a = accelToG(raw);
+  TEST_ASSERT_FLOAT_WITHIN(TOL, 1.0f, a.x);
+  TEST_ASSERT_FLOAT_WITHIN(TOL, -1.0f, a.y);
+  TEST_ASSERT_FLOAT_WITHIN(TOL, 0.0f, a.z);
+}
+
+void test_accel_full_scale_is_16g() {
+  RawSample raw = {};
+  raw.accel = {32767, -32768, 0};
+  Vec3 a = accelToG(raw);
+  TEST_ASSERT_FLOAT_WITHIN(TOL, 15.9995f, a.x);
+  TEST_ASSERT_FLOAT_WITHIN(TOL, -16.0f, a.y);
+}
+
+// ---------- gyroToDps ----------
+
+void test_gyro_164_counts_is_10dps() {
+  Vec3 g = gyroToDps(rawWithGyro(164, -328, 0), {0, 0, 0});
+  TEST_ASSERT_FLOAT_WITHIN(TOL, 10.0f, g.x);
+  TEST_ASSERT_FLOAT_WITHIN(TOL, -20.0f, g.y);
+  TEST_ASSERT_FLOAT_WITHIN(TOL, 0.0f, g.z);
+}
+
+void test_gyro_subtracts_offset() {
+  Vec3 g = gyroToDps(rawWithGyro(164, 164, 164), {1.0f, -1.0f, 10.0f});
+  TEST_ASSERT_FLOAT_WITHIN(TOL, 9.0f, g.x);
+  TEST_ASSERT_FLOAT_WITHIN(TOL, 11.0f, g.y);
+  TEST_ASSERT_FLOAT_WITHIN(TOL, 0.0f, g.z);
+}
+
+// ---------- GyroCalibration ----------
+
+void test_calibration_without_samples_is_zero() {
+  GyroCalibration cal;
+  Vec3 off = cal.offsetDps(); // niente divisione per zero
+  TEST_ASSERT_EQUAL_INT(0, cal.count());
+  TEST_ASSERT_FLOAT_WITHIN(TOL, 0.0f, off.x);
+  TEST_ASSERT_FLOAT_WITHIN(TOL, 0.0f, off.y);
+  TEST_ASSERT_FLOAT_WITHIN(TOL, 0.0f, off.z);
+}
+
+void test_calibration_is_average_in_dps() {
+  GyroCalibration cal;
+  cal.add(rawWithGyro(10, -10, 0));
+  cal.add(rawWithGyro(20, -20, 0));
+  cal.add(rawWithGyro(30, -30, 3));
+  Vec3 off = cal.offsetDps();
+  TEST_ASSERT_EQUAL_INT(3, cal.count());
+  TEST_ASSERT_FLOAT_WITHIN(TOL, 20.0f / 16.4f, off.x);
+  TEST_ASSERT_FLOAT_WITHIN(TOL, -20.0f / 16.4f, off.y);
+  TEST_ASSERT_FLOAT_WITHIN(TOL, 1.0f / 16.4f, off.z);
+}
+
+void test_calibration_full_scale_does_not_overflow() {
+  // 1000 letture a fondo scala: la somma (32.767.000) non ci starebbe in un
+  // int16_t, in un int32_t sì.
+  GyroCalibration cal;
+  for (int i = 0; i < 1000; i++)
+    cal.add(rawWithGyro(32767, -32768, 0));
+  Vec3 off = cal.offsetDps();
+  TEST_ASSERT_FLOAT_WITHIN(TOL, 32767.0f / 16.4f, off.x);
+  TEST_ASSERT_FLOAT_WITHIN(TOL, -32768.0f / 16.4f, off.y);
+}
+
+void test_calibrated_gyro_reads_zero_at_rest() {
+  // Sensore fermo con un errore fisso tipico: dopo la calibrazione il gyro
+  // deve leggere 0 °/s.
+  RawSample still = rawWithGyro(-25, 12, 7);
+  GyroCalibration cal;
+  for (int i = 0; i < 1000; i++)
+    cal.add(still);
+  Vec3 g = gyroToDps(still, cal.offsetDps());
+  TEST_ASSERT_FLOAT_WITHIN(TOL, 0.0f, g.x);
+  TEST_ASSERT_FLOAT_WITHIN(TOL, 0.0f, g.y);
+  TEST_ASSERT_FLOAT_WITHIN(TOL, 0.0f, g.z);
+}
+
+// ---------- runner ----------
+
+static int runAllTests() {
+  UNITY_BEGIN();
+  RUN_TEST(test_decode_reads_big_endian_axes_in_order);
+  RUN_TEST(test_decode_negative_values_twos_complement);
+  RUN_TEST(test_decode_ignores_temperature);
+  RUN_TEST(test_accel_2048_counts_is_1g);
+  RUN_TEST(test_accel_full_scale_is_16g);
+  RUN_TEST(test_gyro_164_counts_is_10dps);
+  RUN_TEST(test_gyro_subtracts_offset);
+  RUN_TEST(test_calibration_without_samples_is_zero);
+  RUN_TEST(test_calibration_is_average_in_dps);
+  RUN_TEST(test_calibration_full_scale_does_not_overflow);
+  RUN_TEST(test_calibrated_gyro_reads_zero_at_rest);
+  return UNITY_END();
+}
+
+#ifdef ARDUINO
+#include <Arduino.h>
+void setup() {
+  delay(2000); // tempo al monitor seriale di agganciarsi
+  runAllTests();
+}
+void loop() {}
+#else
+int main(int, char **) { return runAllTests(); }
+#endif

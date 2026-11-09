@@ -1,0 +1,12 @@
+{
+  "name": "mpu6500_math",
+  "version": "0.1.0",
+  "description": "Parte pura (senza Arduino) del driver MPU6500: decodifica dei 14 byte letti dal sensore, conversione in g e °/s, media per la calibrazione del giroscopio. Testabile in locale.",
+  "keywords": ["mpu6500", "imu", "gyro", "accelerometer"],
+  "license": "MIT",
+  "frameworks": "*",
+  "platforms": "*",
+  "build": {
+    "srcDir": "src"
+  }
+}

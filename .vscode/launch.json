@@ -20,6 +20,17 @@
             "preLaunchTask": "build host tests"
         },
         {
+            "name": "Debug host tests mpu6500 (doctest)",
+            "type": "cppdbg",
+            "request": "launch",
+            "program": "${workspaceFolder}/test_host/build/mpu6500_tests",
+            "args": [],
+            "cwd": "${workspaceFolder}/test_host",
+            "stopAtEntry": false,
+            "MIMode": "lldb",
+            "preLaunchTask": "build host tests"
+        },
+        {
             "type": "platformio-debug",
             "request": "launch",
             "name": "PIO Debug",
