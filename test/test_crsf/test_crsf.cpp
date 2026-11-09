@@ -1,10 +1,11 @@
 // Test Unity della libreria crsf_parser.
-// Gira sia in locale (pio test -e native) sia sulla scheda (pio test -e esp32dev).
+// Gira sia in locale (pio test -e native) sia sulla scheda (pio test -e
+// esp32dev).
 #include <unity.h>
 
+#include "../common/crsf_test_packets.h"
 #include "crsf_parser.h"
 #include "crsf_utils.h"
-#include "../common/crsf_test_packets.h"
 
 using namespace crsf_test;
 
@@ -13,7 +14,9 @@ void tearDown() {}
 
 // ---------- crc8 ----------
 
-void test_crc8_empty_is_zero() { TEST_ASSERT_EQUAL_HEX8(0x00, crsf::crc8(nullptr, 0)); }
+void test_crc8_empty_is_zero() {
+  TEST_ASSERT_EQUAL_HEX8(0x00, crsf::crc8(nullptr, 0));
+}
 
 void test_crc8_dvb_s2_check_value() {
   // CRC-8/DVB-S2 (poly 0xD5, init 0): il vettore standard "123456789" dà 0xBC.
@@ -106,7 +109,8 @@ void test_parser_ignores_non_rc_frame_types() {
 void test_parser_skips_garbage_before_sync() {
   uint16_t ch[CHANNELS];
   fillDistinct(ch);
-  uint8_t buf[8 + RC_FRAME_LEN] = {0x00, 0xFF, 0x12, 0x34, 0xC7, 0xC9, 0x16, 0x18};
+  uint8_t buf[8 + RC_FRAME_LEN] = {0x00, 0xFF, 0x12, 0x34,
+                                   0xC7, 0xC9, 0x16, 0x18};
   buildRcFrame(ch, buf + 8);
   CrsfParser p;
   TEST_ASSERT_EQUAL(1, feedAll(p, buf, sizeof(buf)));
