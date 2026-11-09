@@ -37,24 +37,6 @@ uint32_t lastPrintUs = 0;
 uint32_t imuReads = 0;  // letture riuscite nell'ultimo secondo
 uint32_t imuErrors = 0; // letture fallite nell'ultimo secondo
 
-// void scanI2c() {
-//   Serial.println("Scanning I2C bus...");
-
-//   int nDevices = 0;
-
-//   for (uint8_t address = 1; address < 127; ++address) {
-//     Wire.beginTransmission(address);
-//     uint8_t response = Wire.endTransmission();
-
-//     if (response == 0) {
-//       Serial.printf("Found device at address 0x%02X\n", address);
-//       nDevices++;
-//     }
-//   }
-
-//   Serial.printf("Total devices found: %d\n", nDevices);
-// }
-
 // Avvia il sensore e calibra il giroscopio, stampando com'è andata.
 // IL SENSORE DEVE STARE FERMO durante la calibrazione (~1 secondo).
 void startImu() {

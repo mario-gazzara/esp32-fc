@@ -43,3 +43,12 @@ CompileFlags:
     - -Ilib/mpu6500_math/src
     - -Itest/common
     - -Itest_host/third_party
+---
+# lib/i2c_scanner non è incluso da nessun file in src/ (si usa solo per debug),
+# quindi PlatformIO non lo compila e non è nel compile_commands.json: clangd
+# prende i flag da un altro file di lib/, che non ha il percorso di Wire.
+If:
+  PathMatch: lib/i2c_scanner/.*
+CompileFlags:
+  Add:
+    - -I/Users/mariogazzara/.platformio/packages/framework-arduinoespressif32/libraries/Wire/src
