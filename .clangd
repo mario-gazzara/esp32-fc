@@ -41,6 +41,7 @@ CompileFlags:
   Add:
     - -Ilib/crsf_parser/src
     - -Ilib/mpu6500_math/src
+    - -Ilib/interval/src
     - -Itest/common
     - -Itest_host/third_party
 ---

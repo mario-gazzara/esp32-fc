@@ -1,0 +1,12 @@
+{
+  "name": "interval",
+  "version": "0.1.0",
+  "description": "Temporizzatore per il loop(): dice quando è passato un intervallo, a frequenza fissa e senza accumulare ritardi. Non dipende da Arduino: il tempo viene passato da fuori, quindi è testabile in locale.",
+  "keywords": ["timer", "interval", "loop", "scheduling"],
+  "license": "MIT",
+  "frameworks": "*",
+  "platforms": "*",
+  "build": {
+    "srcDir": "src"
+  }
+}

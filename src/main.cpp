@@ -1,6 +1,7 @@
 #include "HardwareSerial.h"
 #include "crsf_parser.h"
 #include "esp32-hal.h"
+#include "interval.h"
 #include "mpu6500.h"
 #include <Arduino.h>
 #include <Wire.h>
@@ -32,10 +33,11 @@ constexpr int GYRO_CALIBRATION_SAMPLES = 1000;
 CrsfParser crsf;
 Mpu6500 imu;
 
-uint32_t lastReportUs = 0;
+// Temporizzatori del loop(): ognuno scatta una volta per periodo.
+Interval imuTimer(IMU_INTERVAL_US);
+Interval printTimer(PRINT_INTERVAL_US);
+Interval reportTimer(REPORT_INTERVAL_US);
 
-uint32_t lastImuUs = 0;
-uint32_t lastPrintUs = 0;
 uint32_t imuReads = 0;  // letture riuscite nell'ultimo secondo
 uint32_t imuErrors = 0; // letture fallite nell'ultimo secondo
 
@@ -95,8 +97,7 @@ void loop() {
   uint32_t now = micros();
 
   // Veloce: lettura del sensore
-  if (now - lastImuUs >= IMU_INTERVAL_US) {
-    lastImuUs = now;
+  if (imuTimer.ready(now)) {
     if (imu.read()) {
       imuReads++;
     } else {
@@ -105,9 +106,7 @@ void loop() {
   }
 
   // Medio: stampa dei valori
-  if (now - lastPrintUs >= PRINT_INTERVAL_US) {
-    lastPrintUs = now;
-
+  if (printTimer.ready(now)) {
     Vec3 a = imu.accel(); // in g
     Vec3 g = imu.gyro();  // in °/s, offset della calibrazione già tolto
 
@@ -117,8 +116,7 @@ void loop() {
   }
 
   // Lento: report ogni secondo
-  if (now - lastReportUs >= REPORT_INTERVAL_US) {
-    lastReportUs = now;
+  if (reportTimer.ready(now)) {
     Serial.printf("IMU: letture/s=%lu  errori/s=%lu\n", (unsigned long)imuReads,
                   (unsigned long)imuErrors);
     imuReads = 0;
