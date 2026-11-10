@@ -45,6 +45,7 @@ public:
   void sendImu(const fcp::ImuMsg &msg);
   void sendRc(const fcp::RcMsg &msg);
   void sendStatus(const fcp::StatusMsg &msg);
+  void sendBattery(const fcp::BatteryMsg &msg);
 
   // Le impostazioni attuali del drone. Link le manda (CONFIG) dopo ogni INFO,
   // e subito se cambiano mentre l'interfaccia è collegata.

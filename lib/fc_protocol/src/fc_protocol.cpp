@@ -18,6 +18,7 @@ constexpr size_t RC_LEN = 4 + CHANNELS * 2 + 2; // 38
 constexpr size_t STATUS_LEN = 3 * 2 + 4;        // 10
 constexpr size_t SET_ALIGNMENT_LEN = 1;
 constexpr size_t CONFIG_LEN = 1;
+constexpr size_t BATTERY_LEN = 2 * 2;
 
 // Little-endian: prima il byte meno significativo. Lo scriviamo a mano invece
 // di copiare la struct con memcpy, così il risultato non dipende dal
@@ -152,6 +153,13 @@ size_t encodeStatus(const StatusMsg &msg, uint8_t *out) {
   putU16(payload + 4, msg.loopMaxUs);
   putU32(payload + 6, msg.uptimeMs);
   return finishFrame(STATUS, STATUS_LEN, out);
+}
+
+size_t encodeBattery(const BatteryMsg &msg, uint8_t *out) {
+  uint8_t *payload = out + PAYLOAD_INDEX;
+  putU16(payload + 0, msg.voltageMv);
+  putU16(payload + 2, msg.pinMv);
+  return finishFrame(BATTERY, BATTERY_LEN, out);
 }
 
 size_t encodeInfo(uint8_t version, const char *firmware, uint8_t *out) {

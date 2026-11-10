@@ -49,6 +49,8 @@ enum Type : uint8_t {
   LOG = 0x85,         // drone → PC: messaggio di testo
   CONFIG = 0x86,      // drone → PC: impostazioni salvate, dopo INFO e a ogni
                       // cambio
+  BATTERY = 0x87,     // drone → PC: tensione della batteria, una volta al
+                      // secondo
 };
 
 // enum class: nomi come DEBUG o ERROR sono spesso già macro in altri header.
@@ -89,6 +91,12 @@ struct StatusMsg {
   uint32_t uptimeMs;  // tempo dall'accensione
 };
 
+struct BatteryMsg {
+  uint16_t voltageMv; // tensione della batteria, filtrata, in millivolt
+  uint16_t pinMv;     // millivolt sul pin dell'ADC: servono a calibrare il
+                      // partitore
+};
+
 // ---------- codifica ----------
 // Ogni funzione scrive un frame completo in "out", che deve avere almeno
 // MAX_FRAME byte, e restituisce quanti byte ha scritto.
@@ -100,6 +108,7 @@ size_t encodeRc(const RcMsg &msg, uint8_t *out);
 size_t encodeStatus(const StatusMsg &msg, uint8_t *out);
 size_t encodeSetAlignment(uint8_t alignment, uint8_t *out);
 size_t encodeConfig(const ConfigMsg &msg, uint8_t *out);
+size_t encodeBattery(const BatteryMsg &msg, uint8_t *out);
 
 // INFO e LOG contengono testo: se è troppo lungo per un frame viene tagliato
 // (254 byte al massimo), senza spezzare a metà un carattere UTF-8 come "°".

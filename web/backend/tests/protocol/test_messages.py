@@ -3,6 +3,7 @@ import pytest
 
 from app.protocol.frame import Frame, FrameParser
 from app.protocol.messages import (
+    Battery,
     Config,
     Imu,
     Info,
@@ -12,6 +13,7 @@ from app.protocol.messages import (
     Rc,
     Status,
     decode,
+    encode_battery,
     encode_config,
     encode_hello,
     encode_imu,
@@ -34,6 +36,7 @@ EXPECTED = {
     "status": Status(1000, 3, 420, 61000),
     "log_warning": Log(LogLevel.WARNING, "gyro 0.5 °/s"),
     "config_alignment_3": Config(3),
+    "battery": Battery(24350, 2213),
 }
 
 
@@ -61,6 +64,7 @@ def test_encode_the_drone_frames_like_the_firmware():
     assert encode_status(EXPECTED["status"]) == VECTORS["status"]
     assert encode_log(EXPECTED["log_warning"]) == VECTORS["log_warning"]
     assert encode_config(EXPECTED["config_alignment_3"]) == VECTORS["config_alignment_3"]
+    assert encode_battery(EXPECTED["battery"]) == VECTORS["battery"]
 
 
 def test_unknown_types_are_ignored():
@@ -72,7 +76,14 @@ def test_commands_for_the_drone_are_not_messages_from_it():
 
 
 @pytest.mark.parametrize(
-    "type_", [MessageType.IMU, MessageType.RC, MessageType.STATUS, MessageType.CONFIG]
+    "type_",
+    [
+        MessageType.IMU,
+        MessageType.RC,
+        MessageType.STATUS,
+        MessageType.CONFIG,
+        MessageType.BATTERY,
+    ],
 )
 def test_a_payload_of_the_wrong_length_is_ignored(type_: MessageType):
     assert decode(Frame(type_, bytes(5))) is None

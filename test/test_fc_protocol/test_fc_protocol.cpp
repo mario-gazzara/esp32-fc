@@ -90,6 +90,12 @@ void test_encode_status() {
   assertMatchesVector("status", out, fcp::encodeStatus(msg, out));
 }
 
+void test_encode_battery() {
+  uint8_t out[fcp::MAX_FRAME];
+  fcp::BatteryMsg msg{24350, 2213};
+  assertMatchesVector("battery", out, fcp::encodeBattery(msg, out));
+}
+
 void test_encode_log_utf8() {
   uint8_t out[fcp::MAX_FRAME];
   assertMatchesVector(
@@ -394,6 +400,7 @@ static int runTests() {
   RUN_TEST(test_encode_imu);
   RUN_TEST(test_encode_rc);
   RUN_TEST(test_encode_status);
+  RUN_TEST(test_encode_battery);
   RUN_TEST(test_encode_log_utf8);
   RUN_TEST(test_encode_null_text);
   RUN_TEST(test_encode_long_text_is_truncated);

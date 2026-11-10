@@ -95,6 +95,12 @@ TEST_SUITE("codifica") {
     checkMatchesVector("status", out, fcp::encodeStatus(msg, out));
   }
 
+  TEST_CASE("BATTERY") {
+    uint8_t out[fcp::MAX_FRAME];
+    fcp::BatteryMsg msg{24350, 2213};
+    checkMatchesVector("battery", out, fcp::encodeBattery(msg, out));
+  }
+
   TEST_CASE("LOG con un carattere UTF-8 di 2 byte") {
     uint8_t out[fcp::MAX_FRAME];
     checkMatchesVector(

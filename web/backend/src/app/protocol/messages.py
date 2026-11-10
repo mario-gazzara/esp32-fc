@@ -34,6 +34,7 @@ class MessageType(IntEnum):
     STATUS = 0x84
     LOG = 0x85
     CONFIG = 0x86
+    BATTERY = 0x87
 
 
 class LogLevel(IntEnum):
@@ -92,17 +93,30 @@ class Config:
 
 
 @dataclass(frozen=True, slots=True)
+class Battery:
+    """Tensione della batteria (filtrata) e sul pin dell'ADC, in millivolt.
+
+    Quella sul pin serve a calibrare il partitore: tensione vera della batteria
+    (misurata col tester) diviso tensione sul pin.
+    """
+
+    voltage_mv: int
+    pin_mv: int
+
+
+@dataclass(frozen=True, slots=True)
 class Log:
     level: LogLevel
     text: str
 
 
-type Message = Info | Imu | Rc | Status | Log | Config
+type Message = Info | Imu | Rc | Status | Log | Config | Battery
 
 _IMU = struct.Struct("<I6f")
 _RC = struct.Struct(f"<I{CHANNELS}HH")
 _STATUS = struct.Struct("<HHHI")
 _SET_STREAMS = struct.Struct("<HH")
+_BATTERY = struct.Struct("<HH")
 
 
 def decode(frame: Frame) -> Message | None:
@@ -133,6 +147,9 @@ def decode(frame: Frame) -> Message | None:
 
         case MessageType.CONFIG if len(payload) == 1 and payload[0] < ALIGNMENT_COUNT:
             return Config(payload[0])
+
+        case MessageType.BATTERY if len(payload) == _BATTERY.size:
+            return Battery(*_BATTERY.unpack(payload))
 
         case _:
             return None
@@ -186,6 +203,11 @@ def encode_log(message: Log) -> bytes:
 def encode_config(message: Config) -> bytes:
     """Frame del drone: serve ai test e a simulare il drone senza scheda."""
     return encode_frame(MessageType.CONFIG, bytes([message.alignment]))
+
+
+def encode_battery(message: Battery) -> bytes:
+    """Frame del drone: serve ai test e a simulare il drone senza scheda."""
+    return encode_frame(MessageType.BATTERY, _BATTERY.pack(message.voltage_mv, message.pin_mv))
 
 
 def _text(data: bytes) -> str:

@@ -2,6 +2,7 @@ from typing import Literal
 
 from app.core.mappers.link_mapper import to_link_read
 from app.core.schemas.telemetry_schema import (
+    BatteryEvent,
     ConfigEvent,
     ImuEvent,
     LogEvent,
@@ -12,7 +13,7 @@ from app.core.schemas.telemetry_schema import (
 )
 from app.core.services.link_service import LinkEvent, LinkState
 from app.protocol.frame import TextLine
-from app.protocol.messages import Config, Imu, Info, Log, LogLevel, Rc, Status
+from app.protocol.messages import Battery, Config, Imu, Info, Log, LogLevel, Rc, Status
 
 _LEVELS: dict[LogLevel, Literal["debug", "info", "warning", "error"]] = {
     LogLevel.DEBUG: "debug",
@@ -43,6 +44,9 @@ def to_telemetry_event(event: LinkEvent) -> TelemetryEvent | None:
                 loop_max_us=loop_max_us,
                 uptime_ms=uptime_ms,
             )
+
+        case Battery(voltage_mv, pin_mv):
+            return BatteryEvent(voltage_mv=voltage_mv, pin_mv=pin_mv)
 
         case Log(level, text):
             return LogEvent(level=_LEVELS[level], text=text, source="frame")

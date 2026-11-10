@@ -1,4 +1,5 @@
 #include "HardwareSerial.h"
+#include "battery_monitor.h"
 #include "crsf_parser.h"
 #include "esp32-hal.h"
 #include "fc_link.h"
@@ -37,6 +38,14 @@ constexpr uint32_t IMU_INTERVAL_US =
 constexpr uint32_t PRINT_INTERVAL_US =
     100000; // stampo ogni 100 ms → 10 volte al secondo (solo modalità testo)
 
+// Batteria: partitore 100k (verso la batteria) / 10k (verso massa), nodo
+// centrale su GPIO34. GPIO34 è sull'ADC1, che funziona anche con il WiFi
+// acceso (l'ADC2 no), ed è solo ingresso: non può mandare tensione per errore.
+constexpr uint8_t BATTERY_PIN = 34;
+// (R1 + R2) / R2 = (100k + 10k) / 10k. Da sostituire con il valore calibrato:
+// tensione vera della batteria (tester) / tensione sul pin.
+constexpr float BATTERY_DIVIDER = 11.0f;
+
 // Calibrazione: quante letture mediare all'avvio (1 ogni ms → ~1 secondo).
 constexpr int GYRO_CALIBRATION_SAMPLES = 1000;
 
@@ -53,6 +62,7 @@ CrsfParser crsf;
 Mpu6500 imu;
 Link pcLink;
 Preferences settings;
+BatteryMonitor battery(BATTERY_PIN, BATTERY_DIVIDER);
 
 // Allineamento in uso: il codice (0-7) e gli assi che ne derivano.
 uint8_t alignmentCode = DEFAULT_ALIGNMENT;
@@ -141,6 +151,14 @@ void sendStatus() {
   pcLink.sendStatus(msg);
 }
 
+void sendBattery() {
+  fcp::BatteryMsg msg;
+  // In millivolt, arrotondati: 24.35 V → 24350.
+  msg.voltageMv = uint16_t(battery.voltage() * 1000.0f + 0.5f);
+  msg.pinMv = uint16_t(battery.pinMilliVolts() + 0.5f);
+  pcLink.sendBattery(msg);
+}
+
 // ---------- modalità testo: stampe per il monitor di PlatformIO ----------
 
 void printImuAndChannels() {
@@ -167,6 +185,8 @@ void printStatus() {
                 "loop max=%lu us\n",
                 (unsigned long)imuReads, (unsigned long)imuErrors,
                 (unsigned long)crsfFrames, (unsigned long)loopMaxUs);
+  Serial.printf("Batteria: %.2f V (pin %.0f mV)\n", battery.voltage(),
+                battery.pinMilliVolts());
 }
 
 void useAlignment(uint8_t code) {
@@ -218,6 +238,8 @@ void setup() {
 
   Serial2.begin(CRSF_BAUD, SERIAL_8N1, CRSF_RX_PIN, CRSF_TX_PIN);
 
+  battery.begin();
+
   pcLink.log(fcp::LogLevel::Info,
              "%s: in ascolto CRSF su UART2 (RX=%d, TX=%d, %lu baud)", FIRMWARE,
              CRSF_RX_PIN, CRSF_TX_PIN, (unsigned long)CRSF_BAUD);
@@ -231,6 +253,7 @@ void loop() {
   readCrsf();         // canali dalla ricevente
   pcLink.update(now); // comandi dal PC: HELLO, SET_STREAMS, timeout
   applyAlignmentRequest();
+  battery.update(); // misura davvero solo ogni 100 ms
 
   // Veloce: lettura del sensore, sempre a 1 kHz, collegati o no
   if (imuTimer.ready(now)) {
@@ -253,6 +276,7 @@ void loop() {
   if (reportTimer.ready(now)) {
     if (pcLink.connected()) {
       sendStatus();
+      sendBattery();
     } else {
       printStatus();
     }

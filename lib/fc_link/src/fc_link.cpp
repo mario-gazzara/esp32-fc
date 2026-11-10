@@ -66,6 +66,10 @@ void Link::sendStatus(const fcp::StatusMsg &msg) {
   send(fcp::encodeStatus(msg, txFrame));
 }
 
+void Link::sendBattery(const fcp::BatteryMsg &msg) {
+  send(fcp::encodeBattery(msg, txFrame));
+}
+
 void Link::setConfig(const fcp::ConfigMsg &msg) {
   config = msg;
 

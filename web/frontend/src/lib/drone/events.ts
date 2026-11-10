@@ -40,6 +40,13 @@ export const statusEventSchema = z.object({
   uptime_ms: z.number(),
 });
 
+// Una volta al secondo. pin_mv serve a calibrare il partitore.
+export const batteryEventSchema = z.object({
+  type: z.literal("battery"),
+  voltage_mv: z.number(), // batteria, filtrata
+  pin_mv: z.number(), // sul pin dell'ADC
+});
+
 export const logEventSchema = z.object({
   type: z.literal("log"),
   level: z.enum(["debug", "info", "warning", "error"]),
@@ -60,6 +67,7 @@ export const droneEventSchema = z.discriminatedUnion("type", [
   imuEventSchema,
   rcEventSchema,
   statusEventSchema,
+  batteryEventSchema,
   logEventSchema,
   configEventSchema,
 ]);
@@ -69,6 +77,7 @@ export type LinkState = z.infer<typeof linkStateSchema>;
 export type ImuEvent = z.infer<typeof imuEventSchema>;
 export type RcEvent = z.infer<typeof rcEventSchema>;
 export type StatusEvent = z.infer<typeof statusEventSchema>;
+export type BatteryEvent = z.infer<typeof batteryEventSchema>;
 export type LogEvent = z.infer<typeof logEventSchema>;
 export type ConfigEvent = z.infer<typeof configEventSchema>;
 export type DroneEvent = z.infer<typeof droneEventSchema>;

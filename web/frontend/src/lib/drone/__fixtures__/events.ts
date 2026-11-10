@@ -32,6 +32,12 @@ export const STATUS = {
   uptime_ms: 61000,
 };
 
+export const BATTERY = {
+  type: "battery",
+  voltage_mv: 24350,
+  pin_mv: 2213,
+};
+
 export const LOG_FRAME = {
   type: "log",
   level: "warning",

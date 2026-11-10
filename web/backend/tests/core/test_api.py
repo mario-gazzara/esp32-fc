@@ -10,10 +10,12 @@ from starlette.testclient import WebSocketTestSession
 
 from app.main import create_app
 from app.protocol.messages import (
+    Battery,
     Config,
     Imu,
     Log,
     LogLevel,
+    encode_battery,
     encode_config,
     encode_imu,
     encode_info,
@@ -119,6 +121,13 @@ def test_the_websocket_carries_state_and_telemetry(client: TestClient, drone: Fa
             "time_us": 42,
             "accel": {"x": 0.0, "y": -0.5, "z": 1.0},
             "gyro": {"x": 10.0, "y": -2.5, "z": 0.25},
+        }
+
+        drone.send(encode_battery(Battery(24350, 2213)))
+        assert receive_until(ws, "battery") == {
+            "type": "battery",
+            "voltage_mv": 24350,
+            "pin_mv": 2213,
         }
 
         drone.send(encode_log(Log(LogLevel.ERROR, "IMU persa")))

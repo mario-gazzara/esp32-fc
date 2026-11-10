@@ -1,0 +1,12 @@
+{
+  "name": "battery_monitor",
+  "version": "0.1.0",
+  "description": "Tensione della batteria letta con l'ADC dell'ESP32 attraverso un partitore (100k/10k): media di più letture e filtro passa-basso.",
+  "keywords": ["battery", "voltage", "adc", "divider"],
+  "license": "MIT",
+  "frameworks": "arduino",
+  "platforms": "espressif32",
+  "build": {
+    "srcDir": "src"
+  }
+}

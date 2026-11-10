@@ -38,6 +38,8 @@ constexpr Vector VECTORS[] = {
   {"set_alignment_8", "FE 01 03 08 B7"},
   // CONFIG: allineamento 3
   {"config_alignment_3", "FE 01 86 03 B8"},
+  // BATTERY: batteria 24350 mV, pin dell'ADC 2213 mV
+  {"battery", "FE 04 87 1E 5F A5 08 E1"},
   // Tipo 0x7F, che non esiste, senza payload: il parser lo deve accettare
   // comunque (è chi lo usa a ignorare i tipi che non conosce).
   {"empty_payload_type_7f", "FE 00 7F 16"},

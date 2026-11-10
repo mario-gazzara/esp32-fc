@@ -1,4 +1,5 @@
 import {
+  BATTERY,
   CONFIG,
   IMU,
   LINK_BINARY,
@@ -27,11 +28,13 @@ describe("DroneStore", () => {
     store.dispatch(event(LINK_BINARY));
     store.dispatch(event(IMU));
     store.dispatch(event(STATUS));
+    store.dispatch(event(BATTERY));
 
     const snapshot = store.getSnapshot();
     expect(snapshot.link.mode).toBe("binary");
     expect(snapshot.imu?.time_us).toBe(42);
     expect(snapshot.status?.imu_reads).toBe(1000);
+    expect(snapshot.battery?.voltage_mv).toBe(24350);
   });
 
   it("avvisa i componenti una volta per fotogramma, non per evento", () => {

@@ -35,6 +35,14 @@ class StatusEvent(BaseModel):
     uptime_ms: int
 
 
+class BatteryEvent(BaseModel):
+    """La tensione della batteria, una volta al secondo."""
+
+    type: Literal["battery"] = "battery"
+    voltage_mv: int  # batteria, filtrata
+    pin_mv: int  # sul pin dell'ADC, per calibrare il partitore
+
+
 class LogEvent(BaseModel):
     """Un messaggio del drone: frame LOG in binario, riga stampata in modalità testo."""
 
@@ -52,6 +60,6 @@ class ConfigEvent(BaseModel):
 
 
 type TelemetryEvent = Annotated[
-    LinkRead | ImuEvent | RcEvent | StatusEvent | LogEvent | ConfigEvent,
+    LinkRead | ImuEvent | RcEvent | StatusEvent | BatteryEvent | LogEvent | ConfigEvent,
     Field(discriminator="type"),
 ]

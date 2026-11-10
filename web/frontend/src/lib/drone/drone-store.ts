@@ -1,5 +1,6 @@
 import { type ChannelRange, widenRange } from "@/lib/drone/channel-range";
 import type {
+  BatteryEvent,
   DroneEvent,
   ImuEvent,
   LinkState,
@@ -24,6 +25,7 @@ export type DroneSnapshot = {
   /** Min e max di ogni canale dall'ultima connessione. */
   rcRange: ChannelRange | null;
   status: StatusEvent | null;
+  battery: BatteryEvent | null;
   /** Come è montata l'IMU (0-7): null finché il drone non lo dice. */
   alignment: number | null;
   /** Le frequenze scelte nel backend: null finché non le abbiamo lette. */
@@ -48,6 +50,7 @@ const NO_TELEMETRY = {
   rcReceivedAt: null,
   rcRange: null,
   status: null,
+  battery: null,
   alignment: null,
 } satisfies Partial<DroneSnapshot>;
 
@@ -130,6 +133,10 @@ export class DroneStore {
 
       case "status":
         this.update({ status: event });
+        break;
+
+      case "battery":
+        this.update({ battery: event });
         break;
 
       case "log":

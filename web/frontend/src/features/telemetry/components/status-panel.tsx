@@ -4,6 +4,7 @@ import { Panel, PanelHeader, PanelTitle } from "@/components/ui/panel";
 import { useDrone } from "@/hooks/use-drone";
 import { cn } from "@/lib/utils";
 
+import { CELLS, batteryReading } from "../lib/battery";
 import { formatUptime } from "../lib/format";
 import { LOOP_LIMIT_US, type LoopLevel, loopLevel } from "../lib/loop";
 
@@ -18,6 +19,15 @@ const LOOP_BAR: Record<LoopLevel, string> = {
   warn: "bg-warn",
   danger: "bg-danger",
 };
+
+// La batteria usa gli stessi tre livelli del loop, ma "ok" è verde: è il
+// colore che ci si aspetta per una batteria carica.
+const BATTERY_TEXT = {
+  ok: "text-ok",
+  warn: "text-warn",
+  danger: "text-danger",
+};
+const BATTERY_BAR = { ok: "bg-ok", warn: "bg-warn", danger: "bg-danger" };
 
 /** Le statistiche che il drone manda una volta al secondo. */
 export function StatusPanel({ className }: { className?: string }) {
@@ -104,6 +114,8 @@ export function StatusPanel({ className }: { className?: string }) {
           </div>
         </div>
 
+        <BatterySection />
+
         <div className="flex flex-none items-baseline justify-between p-3">
           <span className="text-muted-foreground text-xs">Acceso da</span>
           <span className="font-mono text-lg font-medium tabular-nums">
@@ -112,5 +124,67 @@ export function StatusPanel({ className }: { className?: string }) {
         </div>
       </div>
     </Panel>
+  );
+}
+
+/** Tensione della batteria, per cella, e i mV sul pin per calibrare. */
+function BatterySection() {
+  const battery = useDrone((s) => s.battery);
+  const reading = battery ? batteryReading(battery.voltage_mv) : null;
+
+  return (
+    <div className="border-line flex flex-none flex-col gap-2 border-b p-3">
+      <div className="flex items-baseline gap-1.5">
+        <span className="text-muted-foreground text-xs">Batteria</span>
+        <span className="text-muted-foreground font-mono text-[11px]">
+          {CELLS}S
+        </span>
+        <div className="flex-1" />
+        {reading ? (
+          <>
+            <span
+              className={cn(
+                "font-mono text-[22px] font-medium tabular-nums",
+                BATTERY_TEXT[reading.level]
+              )}
+            >
+              {reading.volts.toFixed(2)}
+            </span>
+            <span className="text-muted-foreground text-xs">V</span>
+          </>
+        ) : (
+          <span className="text-muted-foreground text-xs">
+            {battery ? "non collegata" : "—"}
+          </span>
+        )}
+      </div>
+
+      <div
+        role="meter"
+        aria-label="Carica della batteria, per cella"
+        aria-valuemin={0}
+        aria-valuemax={1}
+        aria-valuenow={reading?.fraction ?? 0}
+        className="bg-track relative h-2 rounded"
+      >
+        {reading && (
+          <div
+            className={cn(
+              "absolute inset-y-0 left-0 rounded",
+              BATTERY_BAR[reading.level]
+            )}
+            style={{ width: `${reading.fraction * 100}%` }}
+          />
+        )}
+      </div>
+
+      <div className="text-muted-foreground flex justify-between font-mono text-[11px] tabular-nums">
+        <span>
+          {reading ? `${reading.cellVolts.toFixed(2)} V/cella` : "V/cella —"}
+        </span>
+        {/* Per calibrare il partitore: V del tester / V sul pin. */}
+        <span>pin {battery ? `${battery.pin_mv} mV` : "—"}</span>
+      </div>
+    </div>
   );
 }
