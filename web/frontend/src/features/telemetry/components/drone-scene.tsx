@@ -3,20 +3,20 @@
 import { ContactShadows, Grid, OrbitControls } from "@react-three/drei";
 import { Canvas } from "@react-three/fiber";
 
-import type { AttitudeFilter } from "../lib/attitude";
+import type { AttitudeSource } from "../lib/attitude";
 import { DroneModel } from "./drone-model";
 
-type Props = { filter: AttitudeFilter };
+type Props = { attitude: AttitudeSource };
 
 /** La scena 3D: il drone sopra un pavimento a griglia, la telecamera dietro. */
-export default function DroneScene({ filter }: Props) {
+export default function DroneScene({ attitude }: Props) {
   return (
     <Canvas shadows camera={{ position: [0, 1.4, 2.8], fov: 45 }}>
       <hemisphereLight args={["#e6ebf2", "#1b2330", 0.9]} />
       <directionalLight position={[3, 5, 2]} intensity={2} castShadow />
       <directionalLight position={[-3, 2, -2]} intensity={0.6} />
 
-      <DroneModel filter={filter} />
+      <DroneModel attitude={attitude} />
 
       {/* Ombra morbida sul pavimento: aiuta a leggere l'inclinazione. */}
       <ContactShadows

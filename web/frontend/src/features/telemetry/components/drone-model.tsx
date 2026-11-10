@@ -7,7 +7,7 @@ import type { Group } from "three";
 
 import { droneStore } from "@/lib/drone/drone-store";
 
-import type { AttitudeFilter } from "../lib/attitude";
+import type { AttitudeSource } from "../lib/attitude";
 
 // Un 5" a X, in unità di scena. Il muso guarda verso -Z, cioè lontano dalla
 // telecamera: lo vediamo da dietro, come chi lo pilota.
@@ -32,9 +32,9 @@ const CRSF_MIN = 172;
 const CRSF_MAX = 1811;
 const MAX_PROP_SPEED = 40;
 
-type Props = { filter: AttitudeFilter };
+type Props = { attitude: AttitudeSource };
 
-export function DroneModel({ filter }: Props) {
+export function DroneModel({ attitude }: Props) {
   const body = useRef<Group>(null);
   const props = useRef<(Group | null)[]>([]);
 
@@ -42,7 +42,7 @@ export function DroneModel({ filter }: Props) {
     // Assi del drone (FRD): x avanti, y destra, z giù. Assi di three.js:
     // x destra, y su, z verso chi guarda (quindi indietro). Stessa rotazione,
     // assi rinominati: x_three = y, y_three = -z, z_three = -x.
-    const { w, x, y, z } = filter.quaternion;
+    const { w, x, y, z } = attitude.quaternion;
     body.current?.quaternion.set(y, -z, -x, w);
 
     const speed = propSpeed();

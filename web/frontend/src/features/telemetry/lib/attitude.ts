@@ -25,6 +25,17 @@ export type Quaternion = { w: number; x: number; y: number; z: number };
 
 export type EulerDegrees = { roll: number; pitch: number; yaw: number };
 
+/**
+ * Da dove prende l'orientamento il drone 3D: dall'IMU (AttitudeFilter) o
+ * dagli stick della radio (StickAttitude).
+ */
+export type AttitudeSource = {
+  readonly quaternion: Quaternion;
+  readonly euler: EulerDegrees;
+  /** Imbardata di nuovo a zero. */
+  reset(): void;
+};
+
 export type ImuSample = {
   timeUs: number;
   accel: Vector3; // g

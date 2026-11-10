@@ -60,6 +60,18 @@ describe("DroneStore", () => {
     expect(samples).toEqual([0, 1, 2, 3, 4]);
   });
 
+  it("passa ogni pacchetto dei canali a onRc, senza aspettare il fotogramma", () => {
+    const { store } = manualStore();
+    const packets: number[] = [];
+    store.onRc((rc) => packets.push(rc.time_us));
+
+    for (let i = 0; i < 3; i++) {
+      store.dispatch(event({ ...RC, time_us: i }));
+    }
+
+    expect(packets).toEqual([0, 1, 2]);
+  });
+
   it("lo snapshot resta lo stesso oggetto finché non cambia niente", () => {
     const { store } = manualStore();
 

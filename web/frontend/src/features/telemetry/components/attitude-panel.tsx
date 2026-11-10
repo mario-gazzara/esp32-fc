@@ -1,6 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
+import { useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Chip } from "@/components/ui/chip";
@@ -14,8 +15,10 @@ import { useDrone } from "@/hooks/use-drone";
 import { cn } from "@/lib/utils";
 
 import { useAttitude } from "../hooks/use-attitude";
+import { useStickAttitude } from "../hooks/use-stick-attitude";
 import { formatSigned } from "../lib/format";
-import { imuNotice } from "../lib/notices";
+import { imuNotice, radioNotice } from "../lib/notices";
+import { MAX_ANGLE_DEG } from "../lib/stick-attitude";
 import { NoticeOverlay } from "./notice-overlay";
 
 // three.js ha bisogno del browser (WebGL): niente prerender sul server.
@@ -24,27 +27,47 @@ const DroneScene = dynamic(() => import("./drone-scene"), {
   loading: () => <div className="bg-well size-full animate-pulse" />,
 });
 
+/** Chi muove il drone 3D: il sensore vero o gli stick della radio. */
+type Source = "imu" | "sticks";
+
+const SOURCES: { value: Source; label: string }[] = [
+  { value: "imu", label: "IMU" },
+  { value: "sticks", label: "Stick" },
+];
+
 type Props = { className?: string };
 
 /** Il drone in 3D, orientato come quello vero, con gli angoli in gradi. */
 export function AttitudePanel({ className }: Props) {
-  const filter = useAttitude();
+  const [source, setSource] = useState<Source>("imu");
 
-  // Ridisegna gli angoli una volta per fotogramma: il valore lo legge il
-  // filtro, che riceve ogni campione.
+  // Tutti e due ricevono sempre i dati: cambiando sorgente il drone è già
+  // dove deve essere.
+  const imuAttitude = useAttitude();
+  const stickAttitude = useStickAttitude();
+  const attitude = source === "imu" ? imuAttitude : stickAttitude;
+
+  // Ridisegna gli angoli una volta per fotogramma: il valore lo legge
+  // l'assetto, che riceve ogni pacchetto.
   const imu = useDrone((s) => s.imu);
+  const rc = useDrone((s) => s.rc);
   const mode = useDrone((s) => s.link.mode);
   const streams = useDrone((s) => s.streams);
 
-  const notice = imuNotice(mode, streams, imu !== null);
+  const notice =
+    source === "imu"
+      ? imuNotice(mode, streams, imu !== null)
+      : radioNotice(mode, streams, rc);
   const live = mode === "binary" && notice === null;
-  const { roll, pitch, yaw } = filter.euler;
+  const { roll, pitch, yaw } = attitude.euler;
 
-  const chip = live
-    ? `IMU ${streams?.imu_hz ?? "?"} Hz`
-    : mode === "text"
+  const chip = !live
+    ? mode === "text"
       ? "Modalità testo"
-      : "In attesa";
+      : "In attesa"
+    : source === "imu"
+      ? `IMU ${streams?.imu_hz ?? "?"} Hz`
+      : `Radio ${streams?.rc_hz ?? "?"} Hz`;
 
   return (
     <Panel className={className}>
@@ -52,11 +75,34 @@ export function AttitudePanel({ className }: Props) {
         <PanelTitle>Assetto</PanelTitle>
         <Chip variant={live ? "data" : "warn"}>{chip}</Chip>
         <PanelSpacer />
+
+        <div
+          role="group"
+          aria-label="Chi muove il drone"
+          className="border-line-strong flex rounded-md border p-0.5"
+        >
+          {SOURCES.map(({ value, label }) => (
+            <Button
+              key={value}
+              variant="ghost"
+              size="sm"
+              aria-pressed={source === value}
+              className={cn(
+                "h-[22px] rounded-[4px]",
+                source === value && "bg-pill text-foreground"
+              )}
+              onClick={() => setSource(value)}
+            >
+              {label}
+            </Button>
+          ))}
+        </div>
+
         <Button
           variant="warn"
           size="sm"
           disabled={!live}
-          onClick={() => filter.reset()}
+          onClick={() => attitude.reset()}
         >
           Azzera imbardata
         </Button>
@@ -70,7 +116,7 @@ export function AttitudePanel({ className }: Props) {
             !live && "opacity-40"
           )}
         >
-          <DroneScene filter={filter} />
+          <DroneScene attitude={attitude} />
         </div>
 
         {live && (
@@ -78,6 +124,13 @@ export function AttitudePanel({ className }: Props) {
             <Legend className="border-amber">Muso</Legend>
             <Legend className="border-faint">Coda</Legend>
           </div>
+        )}
+
+        {live && source === "sticks" && (
+          <p className="text-muted-foreground pointer-events-none absolute top-3 right-3 max-w-[220px] text-right text-[11px] leading-snug">
+            Simulazione in modalità angle: gli stick inclinano il drone fino a{" "}
+            {MAX_ANGLE_DEG}°, l&apos;imbardata lo fa girare.
+          </p>
         )}
 
         {notice && mode !== "closed" && <NoticeOverlay notice={notice} />}

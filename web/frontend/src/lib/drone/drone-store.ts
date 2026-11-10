@@ -66,12 +66,14 @@ const MAX_LOGS = 500;
  *
  * Gli eventi arrivano anche 1000 volte al secondo: lo store li applica subito,
  * ma avvisa i componenti al massimo una volta per fotogramma. Chi ha bisogno
- * di ogni singolo campione IMU (il filtro dell'assetto) usa `onImu`.
+ * di ogni singolo campione (il filtro dell'assetto, l'assetto comandato dagli
+ * stick) usa `onImu` e `onRc`.
  */
 export class DroneStore {
   private snapshot: DroneSnapshot = INITIAL_SNAPSHOT;
   private readonly listeners = new Set<() => void>();
   private readonly imuListeners = new Set<(imu: ImuEvent) => void>();
+  private readonly rcListeners = new Set<(rc: RcEvent) => void>();
   private notifyPending = false;
   private nextLogId = 1;
 
@@ -94,6 +96,12 @@ export class DroneStore {
     return () => this.imuListeners.delete(listener);
   }
 
+  /** Ogni pacchetto dei canali radio, appena arriva. */
+  onRc(listener: (rc: RcEvent) => void): () => void {
+    this.rcListeners.add(listener);
+    return () => this.rcListeners.delete(listener);
+  }
+
   dispatch(event: DroneEvent): void {
     switch (event.type) {
       case "link":
@@ -112,6 +120,7 @@ export class DroneStore {
         break;
 
       case "rc":
+        this.rcListeners.forEach((listener) => listener(event));
         this.update({
           rc: event,
           rcReceivedAt: Date.now(),
