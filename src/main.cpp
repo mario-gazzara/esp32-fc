@@ -79,6 +79,11 @@ uint32_t imuErrors = 0;  // letture IMU fallite
 uint32_t crsfFrames = 0; // frame RC validi dalla ricevente
 uint32_t loopMaxUs = 0;  // giro di loop più lungo
 
+// Frame RC del secondo appena concluso. crsfFrames riparte da 0 a ogni
+// report, quindi in telemetria mandiamo questo valore, che resta fermo
+// per tutto il secondo successivo.
+uint32_t crsfFramesLastSecond = 0;
+
 // Avvia il sensore e calibra il giroscopio, dicendo com'è andata.
 // IL SENSORE DEVE STARE FERMO durante la calibrazione (~1 secondo).
 void startImu() {
@@ -135,7 +140,7 @@ void sendTelemetry(uint32_t now) {
     for (int i = 0; i < fcp::CHANNELS; i++)
       msg.channels[i] = crsf.channel(i);
 
-    msg.framesPerSecond = uint16_t(crsfFrames);
+    msg.framesPerSecond = uint16_t(crsfFramesLastSecond);
 
     pcLink.sendRc(msg);
   }
@@ -274,6 +279,8 @@ void loop() {
 
   // Lento: statistiche ogni secondo
   if (reportTimer.ready(now)) {
+    crsfFramesLastSecond = crsfFrames;
+
     if (pcLink.connected()) {
       sendStatus();
       sendBattery();
