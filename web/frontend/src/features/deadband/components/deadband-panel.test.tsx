@@ -2,6 +2,7 @@ import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 import { ApiError } from "@/lib/api/client";
+import { DEFAULT_CHANNEL_MAP } from "@/lib/drone/channel-map";
 import { droneStore } from "@/lib/drone/drone-store";
 import { droneEventSchema } from "@/lib/drone/events";
 
@@ -33,6 +34,7 @@ function connect(deadband: number, yawDeadband: number) {
       alignment: 0,
       deadband,
       yaw_deadband: yawDeadband,
+      channel_map: DEFAULT_CHANNEL_MAP,
     });
   });
 }

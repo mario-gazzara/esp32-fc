@@ -4,7 +4,7 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, Field
 
-from app.core.schemas.link_schema import LinkRead
+from app.core.schemas.link_schema import ChannelMapRead, LinkRead
 
 
 class Vector3(BaseModel):
@@ -59,6 +59,7 @@ class ConfigEvent(BaseModel):
     alignment: int  # 0-7, vedi AlignmentWrite
     deadband: int  # 0-100, roll e pitch
     yaw_deadband: int  # 0-100
+    channel_map: ChannelMapRead
 
 
 type TelemetryEvent = Annotated[

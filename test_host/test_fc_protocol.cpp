@@ -69,10 +69,18 @@ TEST_SUITE("codifica") {
                        fcp::encodeSetDeadband(msg, out));
   }
 
+  TEST_CASE("SET_CHANNEL_MAP") {
+    uint8_t out[fcp::MAX_FRAME];
+    fcp::ChannelMapMsg msg{1, 2, 0, 3, 4};
+    checkMatchesVector("set_channel_map_taer", out,
+                       fcp::encodeSetChannelMap(msg, out));
+  }
+
   TEST_CASE("CONFIG") {
     uint8_t out[fcp::MAX_FRAME];
-    fcp::ConfigMsg msg{3, 5, 10};
-    checkMatchesVector("config_3_5_10", out, fcp::encodeConfig(msg, out));
+    fcp::ConfigMsg msg{3, 5, 10, {0, 1, 2, 3, 4}};
+    checkMatchesVector("config_3_5_10_aetr", out,
+                       fcp::encodeConfig(msg, out));
   }
 
   TEST_CASE("INFO") {
@@ -266,6 +274,34 @@ TEST_SUITE("decodifica") {
     CHECK_FALSE(fcp::decodeSetDeadband(three, 3, msg));
   }
 
+  TEST_CASE("SET_CHANNEL_MAP dal frame di riferimento") {
+    uint8_t frame[fcp::MAX_FRAME];
+    size_t length = vectorBytes("set_channel_map_taer", frame);
+    fcp::FrameParser parser;
+    REQUIRE(feedAll(parser, frame, length) == 1);
+
+    fcp::ChannelMapMsg msg{};
+    CHECK(fcp::decodeSetChannelMap(parser.getPayload(), parser.getLength(),
+                                   msg));
+    CHECK(msg.roll == 1);
+    CHECK(msg.pitch == 2);
+    CHECK(msg.throttle == 0);
+    CHECK(msg.yaw == 3);
+    CHECK(msg.arm == 4);
+
+    const uint8_t six[6] = {0, 1, 2, 3, 4, 5};
+    CHECK_FALSE(fcp::decodeSetChannelMap(six, 4, msg));
+    CHECK_FALSE(fcp::decodeSetChannelMap(six, 6, msg));
+  }
+
+  TEST_CASE("mappa canali valida solo con canali esistenti e diversi") {
+    CHECK(fcp::isValidChannelMap({0, 1, 2, 3, 4}));
+    CHECK(fcp::isValidChannelMap({1, 2, 0, 3, 15}));
+    CHECK_FALSE(fcp::isValidChannelMap({0, 1, 2, 3, 0}));
+    CHECK_FALSE(fcp::isValidChannelMap({0, 1, 2, 2, 4}));
+    CHECK_FALSE(fcp::isValidChannelMap({0, 1, 2, 3, 16}));
+  }
+
   TEST_CASE("lunghezza sbagliata -> false") {
     const uint8_t payload[5] = {1, 2, 3, 4, 5};
     uint8_t version = 0;
@@ -437,5 +473,33 @@ TEST_SUITE("sessione") {
     deliver(session, "set_deadband_101", 2000);
     fcp::DeadbandMsg msg{0, 0};
     CHECK_FALSE(session.takeDeadband(msg));
+  }
+
+  TEST_CASE("SET_CHANNEL_MAP senza HELLO viene ignorato") {
+    fcp::Session session;
+    deliver(session, "set_channel_map_taer", 1000);
+    fcp::ChannelMapMsg msg{};
+    CHECK_FALSE(session.takeChannelMap(msg));
+  }
+
+  TEST_CASE("SET_CHANNEL_MAP dopo HELLO si ritira una volta sola") {
+    fcp::Session session;
+    deliver(session, "hello_v1", 1000);
+    deliver(session, "set_channel_map_taer", 2000);
+
+    fcp::ChannelMapMsg msg{};
+    CHECK(session.takeChannelMap(msg));
+    CHECK(msg.throttle == 0);
+    CHECK(msg.arm == 4);
+    CHECK_FALSE(session.takeChannelMap(msg));
+  }
+
+  TEST_CASE("SET_CHANNEL_MAP non valido viene ignorato") {
+    fcp::Session session;
+    deliver(session, "hello_v1", 1000);
+    deliver(session, "set_channel_map_duplicate", 2000);
+    deliver(session, "set_channel_map_16", 3000);
+    fcp::ChannelMapMsg msg{};
+    CHECK_FALSE(session.takeChannelMap(msg));
   }
 }

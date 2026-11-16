@@ -55,6 +55,22 @@ export const logEventSchema = z.object({
   source: z.enum(["frame", "text"]),
 });
 
+const channelSchema = z.number().int().min(0).max(15); // 0 = CH1
+
+// Su quale canale arriva ogni comando (vedi features/channel-map). Sempre
+// cinque canali diversi.
+export const channelMapSchema = z
+  .object({
+    roll: channelSchema,
+    pitch: channelSchema,
+    throttle: channelSchema,
+    yaw: channelSchema,
+    arm: channelSchema,
+  })
+  .refine((map) => new Set(Object.values(map)).size === 5, {
+    message: "Due comandi sullo stesso canale",
+  });
+
 // Le impostazioni salvate nel drone. Il drone le manda a ogni connessione,
 // circa una volta al secondo e dopo ogni modifica.
 export const configEventSchema = z.object({
@@ -62,6 +78,7 @@ export const configEventSchema = z.object({
   alignment: z.number().int().min(0).max(7), // vedi features/alignment
   deadband: z.number().int().min(0).max(100), // roll e pitch, vedi features/deadband
   yaw_deadband: z.number().int().min(0).max(100),
+  channel_map: channelMapSchema,
 });
 
 export const droneEventSchema = z.discriminatedUnion("type", [
@@ -81,5 +98,6 @@ export type RcEvent = z.infer<typeof rcEventSchema>;
 export type StatusEvent = z.infer<typeof statusEventSchema>;
 export type BatteryEvent = z.infer<typeof batteryEventSchema>;
 export type LogEvent = z.infer<typeof logEventSchema>;
+export type ChannelMap = z.infer<typeof channelMapSchema>;
 export type ConfigEvent = z.infer<typeof configEventSchema>;
 export type DroneEvent = z.infer<typeof droneEventSchema>;

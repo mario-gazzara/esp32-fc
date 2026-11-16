@@ -7,7 +7,7 @@ import {
   RC,
   STATUS,
 } from "./__fixtures__/events";
-import { DroneStore } from "./drone-store";
+import { DroneStore, channelMapOf } from "./drone-store";
 import { type DroneEvent, droneEventSchema } from "./events";
 
 const event = (raw: unknown): DroneEvent => droneEventSchema.parse(raw);
@@ -116,6 +116,20 @@ describe("DroneStore", () => {
     expect(store.getSnapshot().alignment).toBe(3);
     expect(store.getSnapshot().deadband).toBe(5);
     expect(store.getSnapshot().yawDeadband).toBe(8);
+    expect(store.getSnapshot().channelMap).toEqual(CONFIG.channel_map);
+    expect(channelMapOf(store.getSnapshot())).toEqual(CONFIG.channel_map);
+  });
+
+  it("senza config la mappa dei canali è AETR, arm su CH5", () => {
+    const { store } = manualStore();
+
+    expect(channelMapOf(store.getSnapshot())).toEqual({
+      roll: 0,
+      pitch: 1,
+      throttle: 2,
+      yaw: 3,
+      arm: 4,
+    });
   });
 
   it("applyConfig cambia solo i campi passati", () => {
@@ -146,6 +160,7 @@ describe("DroneStore", () => {
     expect(snapshot.alignment).toBeNull();
     expect(snapshot.deadband).toBeNull();
     expect(snapshot.yawDeadband).toBeNull();
+    expect(snapshot.channelMap).toBeNull();
   });
 
   it("lo stesso stato del collegamento, ripetuto, non cancella niente", () => {

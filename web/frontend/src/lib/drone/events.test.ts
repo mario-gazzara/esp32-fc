@@ -44,6 +44,24 @@ describe("droneEventSchema", () => {
     ).toBe(false);
   });
 
+  it.each([-1, 16, 2.5])("rifiuta il canale %d nella mappa", (channel) => {
+    expect(
+      droneEventSchema.safeParse({
+        ...CONFIG,
+        channel_map: { ...CONFIG.channel_map, arm: channel },
+      }).success
+    ).toBe(false);
+  });
+
+  it("rifiuta due comandi sullo stesso canale", () => {
+    expect(
+      droneEventSchema.safeParse({
+        ...CONFIG,
+        channel_map: { ...CONFIG.channel_map, arm: CONFIG.channel_map.roll },
+      }).success
+    ).toBe(false);
+  });
+
   it("rifiuta un campo del tipo sbagliato", () => {
     expect(droneEventSchema.safeParse({ ...IMU, time_us: "42" }).success).toBe(
       false

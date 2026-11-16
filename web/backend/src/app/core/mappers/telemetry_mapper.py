@@ -1,6 +1,6 @@
 from typing import Literal
 
-from app.core.mappers.link_mapper import to_link_read
+from app.core.mappers.link_mapper import to_channel_map_read, to_link_read
 from app.core.schemas.telemetry_schema import (
     BatteryEvent,
     ConfigEvent,
@@ -54,8 +54,13 @@ def to_telemetry_event(event: LinkEvent) -> TelemetryEvent | None:
         case TextLine(text):
             return LogEvent(level="info", text=text, source="text")
 
-        case Config(alignment, deadband, yaw_deadband):
-            return ConfigEvent(alignment=alignment, deadband=deadband, yaw_deadband=yaw_deadband)
+        case Config(alignment, deadband, yaw_deadband, channel_map):
+            return ConfigEvent(
+                alignment=alignment,
+                deadband=deadband,
+                yaw_deadband=yaw_deadband,
+                channel_map=to_channel_map_read(channel_map),
+            )
 
         case Info():
             return None

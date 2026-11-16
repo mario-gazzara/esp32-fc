@@ -49,6 +49,17 @@ Session::Reply Session::handleFrame(uint8_t type, const uint8_t *payload,
     return Reply::None;
   }
 
+  case SET_CHANNEL_MAP: {
+    ChannelMapMsg msg;
+    if (!connected || !decodeSetChannelMap(payload, length, msg) ||
+        !isValidChannelMap(msg))
+      return Reply::None;
+
+    hasChannelMap = true;
+    requestedChannelMap = msg;
+    return Reply::None;
+  }
+
   default:
     // Tipo che non conosciamo (magari di una versione più nuova): ignorato.
     return Reply::None;
@@ -70,6 +81,15 @@ bool Session::takeDeadband(DeadbandMsg &deadband) {
 
   hasDeadband = false;
   deadband = requestedDeadband;
+  return true;
+}
+
+bool Session::takeChannelMap(ChannelMapMsg &channelMap) {
+  if (!hasChannelMap)
+    return false;
+
+  hasChannelMap = false;
+  channelMap = requestedChannelMap;
   return true;
 }
 

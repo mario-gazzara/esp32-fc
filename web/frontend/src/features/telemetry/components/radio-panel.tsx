@@ -6,15 +6,13 @@ import {
   PanelSpacer,
   PanelTitle,
 } from "@/components/ui/panel";
+import { useChannelMap } from "@/hooks/use-channel-map";
 import { useDrone } from "@/hooks/use-drone";
 
 import { radioNotice } from "../lib/notices";
-import { PITCH, ROLL, THROTTLE, YAW, crsfToUs, usPosition } from "../lib/rc";
+import { channelFunctions, crsfToUs, usPosition } from "../lib/rc";
 import { NoticeOverlay } from "./notice-overlay";
 import { StickBox } from "./stick-box";
-
-// I primi quattro interruttori dopo gli stick (canali 5-8).
-const AUX = [4, 5, 6, 7];
 
 /** Gli stick e i primi interruttori della radio, in piccolo. */
 export function RadioPanel({ className }: { className?: string }) {
@@ -22,6 +20,16 @@ export function RadioPanel({ className }: { className?: string }) {
   const mode = useDrone((s) => s.link.mode);
   const streams = useDrone((s) => s.streams);
   const notice = radioNotice(mode, streams, rc);
+  const map = useChannelMap();
+
+  // Gli interruttori: l'armamento e i primi tre AUX senza un comando.
+  const free = channelFunctions(map)
+    .map((f, channel) => ({ ...f, channel }))
+    .filter((f) => f.role === null && f.channel >= 4);
+  const switches = [
+    { channel: map.arm, label: "ARM" },
+    ...free.slice(0, 3).map((f) => ({ channel: f.channel, label: f.name })),
+  ];
 
   const us = (channel: number) =>
     rc && !notice ? crsfToUs(rc.channels[channel] ?? 0) : null;
@@ -42,20 +50,20 @@ export function RadioPanel({ className }: { className?: string }) {
       <div className="relative flex min-h-0 flex-1 items-center gap-5 px-4">
         {/* Modo 2: gas e imbardata a sinistra, beccheggio e rollio a destra. */}
         <figure className="flex flex-col items-center gap-1.5">
-          <StickBox x={us(YAW)} y={us(THROTTLE)} />
+          <StickBox x={us(map.yaw)} y={us(map.throttle)} />
           <figcaption className="text-muted-foreground text-[11px]">
             Gas · Imbardata
           </figcaption>
         </figure>
         <figure className="flex flex-col items-center gap-1.5">
-          <StickBox x={us(ROLL)} y={us(PITCH)} />
+          <StickBox x={us(map.roll)} y={us(map.pitch)} />
           <figcaption className="text-muted-foreground text-[11px]">
             Beccheggio · Rollio
           </figcaption>
         </figure>
 
         <div className="flex min-w-0 flex-1 flex-col gap-[9px]">
-          {AUX.map((channel, i) => {
+          {switches.map(({ channel, label }) => {
             const value = us(channel);
 
             return (
@@ -64,7 +72,7 @@ export function RadioPanel({ className }: { className?: string }) {
                 className="grid grid-cols-[38px_minmax(0,1fr)_36px] items-center gap-2"
               >
                 <span className="text-muted-foreground text-[11px]">
-                  AUX{i + 1}
+                  {label}
                 </span>
                 <div className="bg-track relative h-1.5 rounded-[3px]">
                   {value !== null && (

@@ -24,6 +24,7 @@ namespace fcp {
 //     conferma con CONFIG.
 //   - SET_DEADBAND funziona allo stesso modo (takeDeadband), con entrambi i
 //     valori entro MAX_DEADBAND.
+//   - Anche SET_CHANNEL_MAP (takeChannelMap), se isValidChannelMap.
 class Session {
 public:
   static constexpr uint32_t TIMEOUT_US = 3000000; // 3 secondi
@@ -52,6 +53,9 @@ public:
   // Come takeAlignment, per la zona morta degli stick.
   bool takeDeadband(DeadbandMsg &deadband);
 
+  // Come takeAlignment, per la mappa dei canali.
+  bool takeChannelMap(ChannelMapMsg &channelMap);
+
 private:
   void disconnect();
 
@@ -64,6 +68,9 @@ private:
 
   bool hasDeadband = false;
   DeadbandMsg requestedDeadband{0, 0};
+
+  bool hasChannelMap = false;
+  ChannelMapMsg requestedChannelMap{};
 };
 
 } // namespace fcp

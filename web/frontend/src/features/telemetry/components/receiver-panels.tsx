@@ -6,6 +6,7 @@ import {
   PanelSpacer,
   PanelTitle,
 } from "@/components/ui/panel";
+import { useChannelMap } from "@/hooks/use-channel-map";
 import { useDrone } from "@/hooks/use-drone";
 import { cn } from "@/lib/utils";
 
@@ -13,11 +14,7 @@ import { useNow } from "../hooks/use-now";
 import { radioNotice } from "../lib/notices";
 import {
   CHANNEL_COUNT,
-  CHANNEL_FUNCTIONS,
-  PITCH,
-  ROLL,
-  THROTTLE,
-  YAW,
+  channelFunctions,
   crsfToUs,
   usPosition,
 } from "../lib/rc";
@@ -40,6 +37,7 @@ export function SticksPanel() {
   const streams = useDrone((s) => s.streams);
   const notice = radioNotice(mode, streams, rc);
   const us = useChannelsUs();
+  const map = useChannelMap();
 
   return (
     <Panel className="flex-none">
@@ -50,21 +48,21 @@ export function SticksPanel() {
 
       <div className="relative grid grid-cols-2 gap-5 p-4">
         <Stick
-          x={us[YAW]}
-          y={us[THROTTLE]}
+          x={us[map.yaw]}
+          y={us[map.throttle]}
           caption="Gas · Imbardata"
           values={[
-            ["Gas", us[THROTTLE]],
-            ["Imbardata", us[YAW]],
+            ["Gas", us[map.throttle]],
+            ["Imbardata", us[map.yaw]],
           ]}
         />
         <Stick
-          x={us[ROLL]}
-          y={us[PITCH]}
+          x={us[map.roll]}
+          y={us[map.pitch]}
           caption="Beccheggio · Rollio"
           values={[
-            ["Beccheggio", us[PITCH]],
-            ["Rollio", us[ROLL]],
+            ["Beccheggio", us[map.pitch]],
+            ["Rollio", us[map.roll]],
           ]}
         />
 
@@ -163,6 +161,7 @@ function Row({ label, value, last = false }: RowProps) {
 export function ChannelsPanel() {
   const us = useChannelsUs();
   const range = useDrone((s) => s.rcRange);
+  const functions = channelFunctions(useChannelMap());
 
   return (
     <Panel>
@@ -205,6 +204,8 @@ export function ChannelsPanel() {
                 <ChannelRow
                   key={i}
                   index={i}
+                  name={functions[i].name}
+                  mapped={functions[i].role !== null}
                   value={value}
                   min={min}
                   max={max}
@@ -221,14 +222,24 @@ export function ChannelsPanel() {
 
 type ChannelRowProps = {
   index: number;
+  name: string;
+  /** Uno dei comandi della mappa (stick o armamento): in grassetto. */
+  mapped: boolean;
   value: number | null;
   min: number | null;
   max: number | null;
   idle: boolean;
 };
 
-function ChannelRow({ index, value, min, max, idle }: ChannelRowProps) {
-  const name = CHANNEL_FUNCTIONS[index];
+function ChannelRow({
+  index,
+  name,
+  mapped,
+  value,
+  min,
+  max,
+  idle,
+}: ChannelRowProps) {
   const position = value === null ? null : usPosition(value);
 
   return (
@@ -238,7 +249,7 @@ function ChannelRow({ index, value, min, max, idle }: ChannelRowProps) {
         className={cn(
           "text-[13px]",
           idle ? "text-muted-foreground" : "text-foreground",
-          index < 4 && "font-medium"
+          mapped && "font-medium"
         )}
       >
         {name}

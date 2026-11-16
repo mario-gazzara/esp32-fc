@@ -4,6 +4,7 @@ import { useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Panel, PanelHeader, PanelTitle } from "@/components/ui/panel";
+import { useChannelMap } from "@/hooks/use-channel-map";
 import { useDrone } from "@/hooks/use-drone";
 import { ApiError } from "@/lib/api/client";
 import { droneStore } from "@/lib/drone/drone-store";
@@ -206,10 +207,10 @@ function NumberField({
 
 /** Con gli stick lasciati andare: quanto sono lontani da 992, dal vivo. */
 function StickOffsets() {
-  // Ordine AETR: 0 roll, 1 pitch, 3 yaw.
-  const roll = useDrone((s) => offsetFromCenter(s.rc?.channels[0]));
-  const pitch = useDrone((s) => offsetFromCenter(s.rc?.channels[1]));
-  const yaw = useDrone((s) => offsetFromCenter(s.rc?.channels[3]));
+  const map = useChannelMap();
+  const roll = useDrone((s) => offsetFromCenter(s.rc?.channels[map.roll]));
+  const pitch = useDrone((s) => offsetFromCenter(s.rc?.channels[map.pitch]));
+  const yaw = useDrone((s) => offsetFromCenter(s.rc?.channels[map.yaw]));
   const format = (n: number | null) =>
     n === null ? "—" : n === 0 ? "0" : (n < 0 ? "−" : "+") + Math.abs(n);
 

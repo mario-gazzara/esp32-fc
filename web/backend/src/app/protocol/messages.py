@@ -32,6 +32,7 @@ class MessageType(IntEnum):
     SET_STREAMS = 0x02
     SET_ALIGNMENT = 0x03
     SET_DEADBAND = 0x04
+    SET_CHANNEL_MAP = 0x05
     INFO = 0x81
     IMU = 0x82
     RC = 0x83
@@ -85,6 +86,29 @@ class Status:
 
 
 @dataclass(frozen=True, slots=True)
+class ChannelMap:
+    """Su quale canale della radio arriva ogni comando: 0-15, 0 = CH1.
+
+    I valori di partenza sono quelli del drone: AETR, arm su CH5.
+    """
+
+    roll: int = 0
+    pitch: int = 1
+    throttle: int = 2
+    yaw: int = 3
+    arm: int = 4
+
+    @property
+    def channels(self) -> tuple[int, int, int, int, int]:
+        return (self.roll, self.pitch, self.throttle, self.yaw, self.arm)
+
+    def is_valid(self) -> bool:
+        """Come nel firmware: canali che esistono, e due comandi mai sullo stesso."""
+        channels = self.channels
+        return all(0 <= c < CHANNELS for c in channels) and len(set(channels)) == len(channels)
+
+
+@dataclass(frozen=True, slots=True)
 class Config:
     """Le impostazioni salvate nel drone, mandate dopo ogni INFO e a ogni cambio.
 
@@ -94,11 +118,14 @@ class Config:
 
     deadband (roll e pitch) e yaw_deadband, 0-100: di quanto si può muovere lo
     stick attorno al centro senza che il drone reagisca.
+
+    channel_map dice da quale canale della radio prendere ogni comando.
     """
 
     alignment: int
     deadband: int
     yaw_deadband: int
+    channel_map: ChannelMap
 
 
 @dataclass(frozen=True, slots=True)
@@ -126,8 +153,9 @@ _RC = struct.Struct(f"<I{CHANNELS}HH")
 _STATUS = struct.Struct("<HHHI")
 _SET_STREAMS = struct.Struct("<HH")
 _BATTERY = struct.Struct("<HH")
-_CONFIG = struct.Struct("<BBB")
+_CONFIG = struct.Struct("<8B")
 _SET_DEADBAND = struct.Struct("<BB")
+_SET_CHANNEL_MAP = struct.Struct("<5B")
 
 
 def decode(frame: Frame) -> Message | None:
@@ -156,8 +184,8 @@ def decode(frame: Frame) -> Message | None:
         case MessageType.LOG if len(payload) >= 1 and payload[0] in LogLevel:
             return Log(LogLevel(payload[0]), _text(payload[1:]))
 
-        case MessageType.CONFIG if len(payload) == _CONFIG.size and _valid_config(payload):
-            return Config(*_CONFIG.unpack(payload))
+        case MessageType.CONFIG if len(payload) == _CONFIG.size:
+            return _config(*_CONFIG.unpack(payload))
 
         case MessageType.BATTERY if len(payload) == _BATTERY.size:
             return Battery(*_BATTERY.unpack(payload))
@@ -183,6 +211,11 @@ def encode_set_alignment(alignment: int) -> bytes:
 def encode_set_deadband(deadband: int, yaw_deadband: int) -> bytes:
     """Deadband degli stick (0-100): il drone la usa subito e la salva in flash."""
     return encode_frame(MessageType.SET_DEADBAND, _SET_DEADBAND.pack(deadband, yaw_deadband))
+
+
+def encode_set_channel_map(channel_map: ChannelMap) -> bytes:
+    """Quale canale per ogni comando: il drone la usa subito e la salva in flash."""
+    return encode_frame(MessageType.SET_CHANNEL_MAP, _SET_CHANNEL_MAP.pack(*channel_map.channels))
 
 
 def encode_info(version: int, firmware: str) -> bytes:
@@ -218,7 +251,9 @@ def encode_log(message: Log) -> bytes:
 
 def encode_config(message: Config) -> bytes:
     """Frame del drone: serve ai test e a simulare il drone senza scheda."""
-    payload = _CONFIG.pack(message.alignment, message.deadband, message.yaw_deadband)
+    payload = _CONFIG.pack(
+        message.alignment, message.deadband, message.yaw_deadband, *message.channel_map.channels
+    )
     return encode_frame(MessageType.CONFIG, payload)
 
 
@@ -232,9 +267,18 @@ def _text(data: bytes) -> str:
     return data.decode("utf-8", errors="replace")
 
 
-def _valid_config(payload: bytes) -> bool:
-    alignment, deadband, yaw_deadband = payload
-    return alignment < ALIGNMENT_COUNT and deadband <= MAX_DEADBAND and yaw_deadband <= MAX_DEADBAND
+def _config(alignment: int, deadband: int, yaw_deadband: int, *channels: int) -> Config | None:
+    # Un CONFIG con un valore impossibile si scarta tutto, come gli altri frame rovinati.
+    channel_map = ChannelMap(*channels)
+
+    if (
+        alignment >= ALIGNMENT_COUNT
+        or max(deadband, yaw_deadband) > MAX_DEADBAND
+        or not channel_map.is_valid()
+    ):
+        return None
+
+    return Config(alignment, deadband, yaw_deadband, channel_map)
 
 
 def _utf8(text: str, max_bytes: int) -> bytes:

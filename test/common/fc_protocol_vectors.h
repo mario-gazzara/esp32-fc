@@ -40,8 +40,15 @@ constexpr Vector VECTORS[] = {
   {"set_deadband_5_10", "FE 02 04 05 0A 88"},
   // SET_DEADBAND con deadband fuori scala (101): il drone lo deve ignorare
   {"set_deadband_101", "FE 02 04 65 00 D4"},
-  // CONFIG: allineamento 3, deadband 5, yaw_deadband 10
-  {"config_3_5_10", "FE 03 86 03 05 0A 3E"},
+  // SET_CHANNEL_MAP in ordine TAER: roll CH2, pitch CH3, gas CH1, yaw CH4,
+  // arm CH5 (payload: roll, pitch, gas, yaw, arm, da 0)
+  {"set_channel_map_taer", "FE 05 05 01 02 00 03 04 E3"},
+  // SET_CHANNEL_MAP con arm sullo stesso canale del roll: va ignorato
+  {"set_channel_map_duplicate", "FE 05 05 00 01 02 03 00 B7"},
+  // SET_CHANNEL_MAP con arm sul canale 16 (da 0), che non esiste: va ignorato
+  {"set_channel_map_16", "FE 05 05 00 01 02 03 10 E5"},
+  // CONFIG: allineamento 3, deadband 5, yaw_deadband 10, canali AETR + arm CH5
+  {"config_3_5_10_aetr", "FE 08 86 03 05 0A 00 01 02 03 04 08"},
   // BATTERY: batteria 24350 mV, pin dell'ADC 2213 mV
   {"battery", "FE 04 87 1E 5F A5 08 E1"},
   // Tipo 0x7F, che non esiste, senza payload: il parser lo deve accettare

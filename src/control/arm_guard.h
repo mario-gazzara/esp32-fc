@@ -10,12 +10,14 @@ class ArmGuard {
 public:
   explicit ArmGuard(Logger &logger) : logger(logger) {}
 
-  // A ogni giro di loop.
-  void update(bool switchOn, uint16_t throttle, bool hasSignal);
+  // A ogni giro di loop, con i valori grezzi CRSF dei due canali.
+  void update(uint16_t armChannel, uint16_t throttleChannel, bool hasSignal);
 
   bool isArmed() const { return armed; }
 
 private:
+  static constexpr uint16_t ARM_SWITCH_ON = 1500; // sopra = interruttore su
+
   Logger &logger;
   bool armed = false;
   // Senza il passaggio da giù a su non si arma: né all'accensione con

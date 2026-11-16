@@ -1,6 +1,8 @@
+import { DEFAULT_CHANNEL_MAP } from "@/lib/drone/channel-map";
 import { type ChannelRange, widenRange } from "@/lib/drone/channel-range";
 import type {
   BatteryEvent,
+  ChannelMap,
   DroneEvent,
   ImuEvent,
   LinkState,
@@ -31,6 +33,8 @@ export type DroneSnapshot = {
   /** Zona morta degli stick (0-100, unità CRSF): null finché il drone non lo dice. */
   deadband: number | null;
   yawDeadband: number | null;
+  /** Su quale canale arriva ogni comando: null finché il drone non lo dice. */
+  channelMap: ChannelMap | null;
   /** Le frequenze scelte nel backend: null finché non le abbiamo lette. */
   streams: Streams | null;
   logs: readonly LogEntry[];
@@ -39,8 +43,13 @@ export type DroneSnapshot = {
 /** Le impostazioni salvate nel drone, come stanno nello snapshot. */
 export type DroneConfig = Pick<
   DroneSnapshot,
-  "alignment" | "deadband" | "yawDeadband"
+  "alignment" | "deadband" | "yawDeadband" | "channelMap"
 >;
+
+/** La mappa dei canali, o quella di default finché il drone non la dice. */
+export function channelMapOf(snapshot: DroneSnapshot): ChannelMap {
+  return snapshot.channelMap ?? DEFAULT_CHANNEL_MAP;
+}
 
 type Schedule = (flush: () => void) => void;
 
@@ -63,6 +72,7 @@ const NO_TELEMETRY = {
   alignment: null,
   deadband: null,
   yawDeadband: null,
+  channelMap: null,
 } satisfies Partial<DroneSnapshot>;
 
 export const INITIAL_SNAPSHOT: DroneSnapshot = {
@@ -159,6 +169,7 @@ export class DroneStore {
           alignment: event.alignment,
           deadband: event.deadband,
           yawDeadband: event.yaw_deadband,
+          channelMap: event.channel_map,
         });
         break;
     }

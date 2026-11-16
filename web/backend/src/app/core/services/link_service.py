@@ -13,12 +13,14 @@ import serial
 from app.platform.errors import Conflict
 from app.protocol.frame import Frame, FrameParser, TextLine
 from app.protocol.messages import (
+    ChannelMap,
     Config,
     Info,
     Message,
     decode,
     encode_hello,
     encode_set_alignment,
+    encode_set_channel_map,
     encode_set_deadband,
     encode_set_streams,
 )
@@ -151,23 +153,22 @@ class LinkService:
         return self._streams
 
     async def set_alignment(self, alignment: int) -> int:
-        """Manda il nuovo allineamento dell'IMU; il drone conferma con CONFIG.
-
-        Serve il drone in binario: in modalità testo non ascolta i comandi.
-        """
-        if self._state.mode is not LinkMode.BINARY:
-            raise LinkError("Il drone non è collegato in modalità binaria")
-
+        """Manda il nuovo allineamento dell'IMU; il drone conferma con CONFIG."""
+        self._require_binary()
         self._send(encode_set_alignment(alignment))
         return alignment
 
     async def set_deadband(self, deadband: Deadband) -> Deadband:
         """Manda la nuova deadband degli stick; il drone conferma con CONFIG."""
-        if self._state.mode is not LinkMode.BINARY:
-            raise LinkError("Il drone non è collegato in modalità binaria")
-
+        self._require_binary()
         self._send(encode_set_deadband(deadband.deadband, deadband.yaw_deadband))
         return deadband
+
+    async def set_channel_map(self, channel_map: ChannelMap) -> ChannelMap:
+        """Manda quale canale usare per ogni comando; il drone conferma con CONFIG."""
+        self._require_binary()
+        self._send(encode_set_channel_map(channel_map))
+        return channel_map
 
     @contextlib.asynccontextmanager
     async def subscribe(self) -> AsyncGenerator[asyncio.Queue[LinkEvent]]:
@@ -277,6 +278,11 @@ class LinkService:
             # Ci pensa il ciclo di lettura a chiudere: la stessa causa farà
             # fallire anche la prossima lettura.
             logger.warning("scrittura fallita: %s", error)
+
+    def _require_binary(self) -> None:
+        # In modalità testo il drone non ascolta i comandi.
+        if self._state.mode is not LinkMode.BINARY:
+            raise LinkError("Il drone non è collegato in modalità binaria")
 
     def _set_mode(self, mode: LinkMode, info: Info | None = None) -> None:
         # Stessa porta, modalità nuova; l'ultimo INFO resta finché non ne arriva un altro.

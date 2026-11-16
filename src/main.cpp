@@ -46,6 +46,7 @@ constexpr const char *SETTINGS_NAMESPACE = "alphaflight";
 constexpr const char *ALIGNMENT_KEY = "align";
 constexpr const char *DEADBAND_KEY = "deadband";
 constexpr const char *YAW_DEADBAND_KEY = "yaw_deadband";
+constexpr const char *CHANNEL_MAP_KEY = "channel_map";
 
 // Come è montato l'MPU6500 (vedi getBoardAlignment): si sceglie
 // dall'interfaccia web, pagina Assetto. Finché non lo si imposta vale 0,
@@ -55,9 +56,12 @@ constexpr uint8_t DEFAULT_ALIGNMENT = 0;
 // Zona morta degli stick (pagina Ricevente): 0 come in Betaflight.
 constexpr uint8_t DEFAULT_DEADBAND = 0;
 
+// Canali della radio (pagina Ricevente), da 0: ordine AETR e armamento su
+// CH5 (AUX1).
+constexpr fcp::ChannelMapMsg DEFAULT_CHANNEL_MAP{0, 1, 2, 3, 4};
+
 // Motori: ESC in DShot300 (DShot600 dava scatti con i fili della breadboard).
 constexpr DshotSpeed MOTOR_SPEED = DshotSpeed::DShot300;
-constexpr uint32_t MOTOR_INTERVAL_US = 1000; // l'ESC vuole frame di continuo
 
 Mpu6500 imu;
 Link pcLink;
@@ -77,7 +81,8 @@ Dshot motors[] = {
 };
 
 // Impostazioni in uso, come le vede l'interfaccia (CONFIG).
-fcp::ConfigMsg config{DEFAULT_ALIGNMENT, DEFAULT_DEADBAND, DEFAULT_DEADBAND};
+fcp::ConfigMsg config{DEFAULT_ALIGNMENT, DEFAULT_DEADBAND, DEFAULT_DEADBAND,
+                      DEFAULT_CHANNEL_MAP};
 
 // Gli assi che derivano da config.alignment.
 BoardAlignment alignment = getBoardAlignment(DEFAULT_ALIGNMENT);
@@ -89,7 +94,6 @@ Vec3 gyro;
 // Temporizzatori del loop(): ognuno scatta una volta per periodo.
 Interval imuTimer(IMU_INTERVAL_US);
 Interval reportTimer(REPORT_INTERVAL_US);
-Interval motorTimer(MOTOR_INTERVAL_US);
 
 // Statistiche dell'ultimo secondo, azzerate a ogni report.
 uint32_t imuReads = 0;   // letture IMU riuscite
@@ -150,6 +154,22 @@ void useDeadband(const fcp::DeadbandMsg &deadband) {
   pcLink.setConfig(config);
 }
 
+void useChannelMap(const fcp::ChannelMapMsg &channelMap) {
+  config.channelMap = channelMap;
+  pcLink.setConfig(config);
+}
+
+// Legge la mappa dei canali salvata: mancante o non valida vale AETR.
+fcp::ChannelMapMsg loadChannelMap() {
+  fcp::ChannelMapMsg channelMap;
+  size_t read = settings.getBytes(CHANNEL_MAP_KEY, &channelMap,
+                                  sizeof(channelMap));
+
+  if (read != sizeof(channelMap) || !fcp::isValidChannelMap(channelMap))
+    return DEFAULT_CHANNEL_MAP;
+  return channelMap;
+}
+
 // Legge una zona morta salvata: fuori scala vale come non impostata.
 uint8_t loadDeadband(const char *key) {
   uint8_t value = settings.getUChar(key, DEFAULT_DEADBAND);
@@ -167,6 +187,7 @@ void loadSettings() {
 
   useAlignment(code);
   useDeadband({loadDeadband(DEADBAND_KEY), loadDeadband(YAW_DEADBAND_KEY)});
+  useChannelMap(loadChannelMap());
 }
 
 // L'interfaccia ha scelto un altro allineamento: lo si usa subito, lo si
@@ -197,6 +218,23 @@ void applyDeadbandRequest() {
 
   logger.logInfo("Zona morta impostata: roll/pitch %u, yaw %u",
                  unsigned(deadband.deadband), unsigned(deadband.yawDeadband));
+}
+
+// Come applyAlignmentRequest, per la mappa dei canali.
+void applyChannelMapRequest() {
+  fcp::ChannelMapMsg channelMap;
+
+  if (!pcLink.takeChannelMapRequest(channelMap))
+    return;
+
+  settings.putBytes(CHANNEL_MAP_KEY, &channelMap, sizeof(channelMap));
+  useChannelMap(channelMap);
+
+  // +1: nell'interfaccia e sulla radio i canali partono da CH1.
+  logger.logInfo("Canali: roll CH%u, pitch CH%u, gas CH%u, yaw CH%u, arm CH%u",
+                 channelMap.roll + 1u, channelMap.pitch + 1u,
+                 channelMap.throttle + 1u, channelMap.yaw + 1u,
+                 channelMap.arm + 1u);
 }
 
 void setup() {
@@ -232,19 +270,14 @@ void loop() {
   uint32_t now = micros();
 
   crsfFrames += receiver.update();
-  armGuard.update(receiver.isArmSwitchOn(), receiver.getThrottle(),
+  armGuard.update(receiver.getChannel(config.channelMap.arm),
+                  receiver.getChannel(config.channelMap.throttle),
                   receiver.hasSignal());
-
-  // Da disarmati si manda stop(): l'ESC vuole il segnale di continuo.
-  if (motorTimer.isReady(now)) {
-    uint16_t throttle = armGuard.isArmed() ? receiver.getThrottle() : 0;
-    for (Dshot &motor : motors)
-      motor.setThrottle(throttle);
-  }
 
   pcLink.update(now); // comandi dal PC: HELLO, SET_STREAMS, timeout
   applyAlignmentRequest();
   applyDeadbandRequest();
+  applyChannelMapRequest();
   battery.update(); // misura davvero solo ogni 100 ms
 
   // Veloce: lettura del sensore, sempre a 1 kHz, collegati o no
@@ -259,8 +292,7 @@ void loop() {
   }
 
   telemetry.sendImu(now, accel, gyro);
-  telemetry.sendRc(now, receiver.getChannels(),
-                   uint16_t(crsfFramesLastSecond));
+  telemetry.sendRc(now, receiver.getChannels(), uint16_t(crsfFramesLastSecond));
 
   // Lento: statistiche ogni secondo
   if (reportTimer.isReady(now)) {

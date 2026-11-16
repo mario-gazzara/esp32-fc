@@ -48,6 +48,17 @@ describe("sticksFromChannels", () => {
     ).toEqual({ roll: 0, pitch: 0, yaw: 0 });
   });
 
+  it("legge gli stick dai canali della mappa", () => {
+    // TAER: gas su CH1, rollio CH2, beccheggio CH3, imbardata CH4.
+    const map = { roll: 1, pitch: 2, throttle: 0, yaw: 3, arm: 4 };
+
+    expect(sticksFromChannels([CENTER, HIGH, LOW, CENTER], map)).toEqual({
+      roll: 1,
+      pitch: -1,
+      yaw: 0,
+    });
+  });
+
   it("senza canali ricevuti non dice niente", () => {
     expect(sticksFromChannels(channels(0, 0, 0))).toBeNull();
     expect(sticksFromChannels([])).toBeNull();

@@ -5,7 +5,7 @@ import { useFrame } from "@react-three/fiber";
 import { useRef } from "react";
 import type { Group } from "three";
 
-import { droneStore } from "@/lib/drone/drone-store";
+import { channelMapOf, droneStore } from "@/lib/drone/drone-store";
 
 import type { AttitudeSource } from "../lib/attitude";
 
@@ -26,8 +26,7 @@ const MOTORS = [
   { x: ARM, z: ARM, front: false, spin: 1 },
 ];
 
-// Gas della radio (canale 3, CRSF 172-1811) → velocità delle eliche in rad/s.
-const THROTTLE_CHANNEL = 2;
+// Gas della radio (CRSF 172-1811) → velocità delle eliche in rad/s.
 const CRSF_MIN = 172;
 const CRSF_MAX = 1811;
 const MAX_PROP_SPEED = 40;
@@ -79,7 +78,8 @@ export function DroneModel({ attitude }: Props) {
 }
 
 function propSpeed(): number {
-  const throttle = droneStore.getSnapshot().rc?.channels[THROTTLE_CHANNEL] ?? 0;
+  const snapshot = droneStore.getSnapshot();
+  const throttle = snapshot.rc?.channels[channelMapOf(snapshot).throttle] ?? 0;
 
   // 0 = la radio non ha mai mandato niente: eliche ferme.
   if (throttle < CRSF_MIN) {

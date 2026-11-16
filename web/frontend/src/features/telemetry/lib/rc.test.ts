@@ -1,4 +1,4 @@
-import { CHANNEL_FUNCTIONS, crsfToUs, usPosition } from "./rc";
+import { channelFunctions, crsfToUs, usPosition } from "./rc";
 
 describe("crsfToUs", () => {
   it.each([
@@ -26,16 +26,48 @@ describe("usPosition", () => {
   });
 });
 
-describe("CHANNEL_FUNCTIONS", () => {
-  it("stick in ordine AETR, poi AUX1-AUX12", () => {
-    expect(CHANNEL_FUNCTIONS).toHaveLength(16);
-    expect(CHANNEL_FUNCTIONS.slice(0, 5)).toEqual([
+describe("channelFunctions", () => {
+  const names = (map: Parameters<typeof channelFunctions>[0]) =>
+    channelFunctions(map).map((f) => f.name);
+
+  it("AETR: stick, armamento su CH5, poi AUX2-AUX12", () => {
+    const functions = names({ roll: 0, pitch: 1, throttle: 2, yaw: 3, arm: 4 });
+
+    expect(functions).toHaveLength(16);
+    expect(functions.slice(0, 6)).toEqual([
       "Rollio",
       "Beccheggio",
       "Gas",
       "Imbardata",
+      "Armamento",
+      "AUX2",
+    ]);
+    expect(functions[15]).toBe("AUX12");
+  });
+
+  it("segue la mappa: TAER, armamento su CH8", () => {
+    const functions = channelFunctions({
+      roll: 1,
+      pitch: 2,
+      throttle: 0,
+      yaw: 3,
+      arm: 7,
+    });
+
+    expect(functions.slice(0, 5).map((f) => f.name)).toEqual([
+      "Gas",
+      "Rollio",
+      "Beccheggio",
+      "Imbardata",
       "AUX1",
     ]);
-    expect(CHANNEL_FUNCTIONS[15]).toBe("AUX12");
+    expect(functions[7]).toEqual({ name: "Armamento", role: "arm" });
+    expect(functions[4].role).toBeNull();
+  });
+
+  it("uno dei primi quattro non usato è libero", () => {
+    expect(names({ roll: 5, pitch: 1, throttle: 2, yaw: 3, arm: 4 })[0]).toBe(
+      "Libero"
+    );
   });
 });

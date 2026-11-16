@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 
-import { droneStore } from "@/lib/drone/drone-store";
+import { channelMapOf, droneStore } from "@/lib/drone/drone-store";
 
 import { StickAttitude } from "../lib/stick-attitude";
 
@@ -16,7 +16,11 @@ export function useStickAttitude(): StickAttitude {
   useEffect(
     () =>
       droneStore.onRc((rc) =>
-        attitude.update({ timeUs: rc.time_us, channels: rc.channels })
+        attitude.update({
+          timeUs: rc.time_us,
+          channels: rc.channels,
+          map: channelMapOf(droneStore.getSnapshot()),
+        })
       ),
     [attitude]
   );

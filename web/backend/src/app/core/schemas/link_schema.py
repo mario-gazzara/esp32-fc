@@ -1,8 +1,8 @@
-from typing import Literal
+from typing import Literal, Self
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
-from app.protocol.messages import ALIGNMENT_COUNT, MAX_DEADBAND, MAX_IMU_HZ, MAX_RC_HZ
+from app.protocol.messages import ALIGNMENT_COUNT, CHANNELS, MAX_DEADBAND, MAX_IMU_HZ, MAX_RC_HZ
 
 
 class FirmwareRead(BaseModel):
@@ -57,3 +57,33 @@ class DeadbandRead(BaseModel):
     # None: il drone non l'ha ancora detto
     deadband: int | None
     yaw_deadband: int | None
+
+
+class ChannelMapWrite(BaseModel):
+    """Il canale della radio di ogni comando, 0-15 (0 = CH1), ognuno diverso."""
+
+    roll: int = Field(ge=0, lt=CHANNELS)
+    pitch: int = Field(ge=0, lt=CHANNELS)
+    throttle: int = Field(ge=0, lt=CHANNELS)
+    yaw: int = Field(ge=0, lt=CHANNELS)
+    arm: int = Field(ge=0, lt=CHANNELS)
+
+    @model_validator(mode="after")
+    def check_distinct(self) -> Self:
+        # Il drone ignorerebbe la mappa: meglio dirlo subito con un 422.
+        channels = [self.roll, self.pitch, self.throttle, self.yaw, self.arm]
+        if len(set(channels)) != len(channels):
+            raise ValueError("Due comandi non possono stare sullo stesso canale")
+        return self
+
+
+class ChannelMapRead(BaseModel):
+    roll: int
+    pitch: int
+    throttle: int
+    yaw: int
+    arm: int
+
+
+class DroneChannelMapRead(BaseModel):
+    channel_map: ChannelMapRead | None  # None: il drone non l'ha ancora detta

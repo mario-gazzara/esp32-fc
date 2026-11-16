@@ -3,21 +3,26 @@ from fastapi import APIRouter
 from app.core.deps import LinkServiceDep
 from app.core.mappers.link_mapper import (
     to_alignment_read,
+    to_channel_map_read,
     to_deadband_read,
+    to_drone_channel_map_read,
     to_link_read,
     to_streams_read,
 )
 from app.core.schemas.link_schema import (
     AlignmentRead,
     AlignmentWrite,
+    ChannelMapRead,
+    ChannelMapWrite,
     DeadbandRead,
     DeadbandWrite,
+    DroneChannelMapRead,
     LinkConnect,
     LinkRead,
     StreamsRead,
     StreamsWrite,
 )
-from app.core.services.link_service import Deadband, Streams
+from app.core.services.link_service import ChannelMap, Deadband, Streams
 
 router = APIRouter(prefix="/link", tags=["link"])
 
@@ -69,3 +74,17 @@ async def set_deadband(body: DeadbandWrite, link: LinkServiceDep) -> DeadbandRea
     """Il drone la applica e la salva in flash; la conferma arriva sul WebSocket (config)."""
     deadband = Deadband(deadband=body.deadband, yaw_deadband=body.yaw_deadband)
     return to_deadband_read(await link.set_deadband(deadband))
+
+
+@router.get("/channel-map")
+async def get_channel_map(link: LinkServiceDep) -> DroneChannelMapRead:
+    return to_drone_channel_map_read(link.config)
+
+
+@router.put("/channel-map")
+async def set_channel_map(body: ChannelMapWrite, link: LinkServiceDep) -> ChannelMapRead:
+    """Il drone la applica e la salva in flash; la conferma arriva sul WebSocket (config)."""
+    channel_map = ChannelMap(
+        roll=body.roll, pitch=body.pitch, throttle=body.throttle, yaw=body.yaw, arm=body.arm
+    )
+    return to_channel_map_read(await link.set_channel_map(channel_map))

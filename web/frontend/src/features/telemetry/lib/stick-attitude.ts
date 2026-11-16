@@ -13,8 +13,10 @@
  * del beccheggio in avanti = muso giù, cioè beccheggio negativo.
  */
 
+import { DEFAULT_CHANNEL_MAP } from "@/lib/drone/channel-map";
+import type { ChannelMap } from "@/lib/drone/events";
+
 import { type EulerDegrees, type Quaternion, toEulerDegrees } from "./attitude";
-import { PITCH, ROLL, YAW } from "./rc";
 
 /** Inclinazione massima con lo stick in fondo, come l'angle limit di Betaflight. */
 export const MAX_ANGLE_DEG = 45;
@@ -43,15 +45,19 @@ const DEG_TO_RAD = Math.PI / 180;
 export type StickSample = {
   timeUs: number;
   channels: readonly number[]; // grezzi CRSF
+  map?: ChannelMap; // AETR se manca
 };
 
 /** Gli stick da -1 a 1 (destra e avanti positivi), o null se mancano. */
 export type Sticks = { roll: number; pitch: number; yaw: number };
 
-export function sticksFromChannels(channels: readonly number[]): Sticks | null {
-  const roll = channels[ROLL] ?? 0;
-  const pitch = channels[PITCH] ?? 0;
-  const yaw = channels[YAW] ?? 0;
+export function sticksFromChannels(
+  channels: readonly number[],
+  map: ChannelMap = DEFAULT_CHANNEL_MAP
+): Sticks | null {
+  const roll = channels[map.roll] ?? 0;
+  const pitch = channels[map.pitch] ?? 0;
+  const yaw = channels[map.yaw] ?? 0;
 
   // 0 = canale mai ricevuto.
   if (roll === 0 || pitch === 0 || yaw === 0) {
@@ -84,7 +90,7 @@ export class StickAttitude {
   }
 
   update(sample: StickSample): void {
-    const sticks = sticksFromChannels(sample.channels);
+    const sticks = sticksFromChannels(sample.channels, sample.map);
 
     if (sticks === null) {
       return;

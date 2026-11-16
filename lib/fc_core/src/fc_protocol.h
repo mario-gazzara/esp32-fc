@@ -46,6 +46,7 @@ enum Type : uint8_t {
   SET_STREAMS = 0x02,   // PC → drone: quali dati mandare e ogni quanto
   SET_ALIGNMENT = 0x03, // PC → drone: come è montata l'IMU (salvato in flash)
   SET_DEADBAND = 0x04,  // PC → drone: zona morta degli stick (salvata in flash)
+  SET_CHANNEL_MAP = 0x05, // PC → drone: quale canale fa cosa (salvato in flash)
   INFO = 0x81,          // drone → PC: risposta a HELLO
   IMU = 0x82,           // drone → PC: accelerometro e giroscopio
   RC = 0x83,            // drone → PC: canali della radio
@@ -67,6 +68,20 @@ struct SetStreamsMsg {
   uint16_t rcHz;  // 0 = spento
 };
 
+struct DeadbandMsg {
+  uint8_t deadband;
+  uint8_t yawDeadband;
+};
+
+// Quale canale della radio (0-15) comanda cosa. Tutti diversi tra loro.
+struct ChannelMapMsg {
+  uint8_t roll;
+  uint8_t pitch;
+  uint8_t throttle;
+  uint8_t yaw;
+  uint8_t arm; // interruttore di armamento
+};
+
 // Le impostazioni del drone che l'interfaccia può leggere e cambiare.
 struct ConfigMsg {
   // Come è montato il chip dell'IMU, 0-7:
@@ -76,11 +91,7 @@ struct ConfigMsg {
   uint8_t alignment;
   uint8_t deadband;    // roll e pitch, 0-MAX_DEADBAND
   uint8_t yawDeadband; // yaw, 0-MAX_DEADBAND
-};
-
-struct DeadbandMsg {
-  uint8_t deadband;
-  uint8_t yawDeadband;
+  ChannelMapMsg channelMap;
 };
 
 struct ImuMsg {
@@ -119,6 +130,7 @@ size_t encodeRc(const RcMsg &msg, uint8_t *out);
 size_t encodeStatus(const StatusMsg &msg, uint8_t *out);
 size_t encodeSetAlignment(uint8_t alignment, uint8_t *out);
 size_t encodeSetDeadband(const DeadbandMsg &msg, uint8_t *out);
+size_t encodeSetChannelMap(const ChannelMapMsg &msg, uint8_t *out);
 size_t encodeConfig(const ConfigMsg &msg, uint8_t *out);
 size_t encodeBattery(const BatteryMsg &msg, uint8_t *out);
 
@@ -163,6 +175,11 @@ bool decodeSetAlignment(const uint8_t *payload, size_t length,
                         uint8_t &alignment);
 bool decodeSetDeadband(const uint8_t *payload, size_t length,
                        DeadbandMsg &msg);
+bool decodeSetChannelMap(const uint8_t *payload, size_t length,
+                         ChannelMapMsg &msg);
+
+// true se ogni canale esiste (sotto CHANNELS) e non ce ne sono due uguali.
+bool isValidChannelMap(const ChannelMapMsg &msg);
 
 // CRC-8/DVB-S2 (polinomio 0xD5), lo stesso di CRSF.
 uint8_t computeCrc8(const uint8_t *data, size_t length);

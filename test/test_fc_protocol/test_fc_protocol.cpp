@@ -65,10 +65,17 @@ void test_encode_set_deadband() {
                       fcp::encodeSetDeadband(msg, out));
 }
 
+void test_encode_set_channel_map() {
+  uint8_t out[fcp::MAX_FRAME];
+  fcp::ChannelMapMsg msg{1, 2, 0, 3, 4};
+  assertMatchesVector("set_channel_map_taer", out,
+                      fcp::encodeSetChannelMap(msg, out));
+}
+
 void test_encode_config() {
   uint8_t out[fcp::MAX_FRAME];
-  fcp::ConfigMsg msg{3, 5, 10};
-  assertMatchesVector("config_3_5_10", out, fcp::encodeConfig(msg, out));
+  fcp::ConfigMsg msg{3, 5, 10, {0, 1, 2, 3, 4}};
+  assertMatchesVector("config_3_5_10_aetr", out, fcp::encodeConfig(msg, out));
 }
 
 void test_encode_info() {
@@ -274,6 +281,34 @@ void test_decode_set_deadband() {
   TEST_ASSERT_FALSE(fcp::decodeSetDeadband(three, 3, msg));
 }
 
+void test_decode_set_channel_map() {
+  uint8_t frame[fcp::MAX_FRAME];
+  size_t length = vectorBytes("set_channel_map_taer", frame);
+  fcp::FrameParser parser;
+  TEST_ASSERT_EQUAL_INT(1, feedAll(parser, frame, length));
+
+  fcp::ChannelMapMsg msg{};
+  TEST_ASSERT_TRUE(fcp::decodeSetChannelMap(parser.getPayload(),
+                                            parser.getLength(), msg));
+  TEST_ASSERT_EQUAL_UINT8(1, msg.roll);
+  TEST_ASSERT_EQUAL_UINT8(2, msg.pitch);
+  TEST_ASSERT_EQUAL_UINT8(0, msg.throttle);
+  TEST_ASSERT_EQUAL_UINT8(3, msg.yaw);
+  TEST_ASSERT_EQUAL_UINT8(4, msg.arm);
+
+  const uint8_t six[6] = {0, 1, 2, 3, 4, 5};
+  TEST_ASSERT_FALSE(fcp::decodeSetChannelMap(six, 4, msg));
+  TEST_ASSERT_FALSE(fcp::decodeSetChannelMap(six, 6, msg));
+}
+
+void test_is_valid_channel_map() {
+  TEST_ASSERT_TRUE(fcp::isValidChannelMap({0, 1, 2, 3, 4}));
+  TEST_ASSERT_TRUE(fcp::isValidChannelMap({1, 2, 0, 3, 15}));
+  TEST_ASSERT_FALSE(fcp::isValidChannelMap({0, 1, 2, 3, 0}));  // doppio
+  TEST_ASSERT_FALSE(fcp::isValidChannelMap({0, 1, 2, 2, 4}));  // doppio
+  TEST_ASSERT_FALSE(fcp::isValidChannelMap({0, 1, 2, 3, 16})); // non esiste
+}
+
 void test_decode_wrong_length() {
   const uint8_t payload[5] = {1, 2, 3, 4, 5};
   uint8_t version = 0;
@@ -442,6 +477,34 @@ void test_session_set_deadband_out_of_range_ignored() {
   TEST_ASSERT_FALSE(session.takeDeadband(msg));
 }
 
+void test_session_set_channel_map_without_hello_ignored() {
+  fcp::Session session;
+  deliver(session, "set_channel_map_taer", 1000);
+  fcp::ChannelMapMsg msg{};
+  TEST_ASSERT_FALSE(session.takeChannelMap(msg));
+}
+
+void test_session_set_channel_map_is_taken_once() {
+  fcp::Session session;
+  deliver(session, "hello_v1", 1000);
+  deliver(session, "set_channel_map_taer", 2000);
+
+  fcp::ChannelMapMsg msg{};
+  TEST_ASSERT_TRUE(session.takeChannelMap(msg));
+  TEST_ASSERT_EQUAL_UINT8(0, msg.throttle);
+  TEST_ASSERT_EQUAL_UINT8(4, msg.arm);
+  TEST_ASSERT_FALSE(session.takeChannelMap(msg));
+}
+
+void test_session_set_channel_map_invalid_ignored() {
+  fcp::Session session;
+  deliver(session, "hello_v1", 1000);
+  deliver(session, "set_channel_map_duplicate", 2000);
+  deliver(session, "set_channel_map_16", 3000);
+  fcp::ChannelMapMsg msg{};
+  TEST_ASSERT_FALSE(session.takeChannelMap(msg));
+}
+
 static int runTests() {
   UNITY_BEGIN();
   RUN_TEST(test_crc8_standard_vector);
@@ -449,6 +512,7 @@ static int runTests() {
   RUN_TEST(test_encode_set_streams);
   RUN_TEST(test_encode_set_alignment);
   RUN_TEST(test_encode_set_deadband);
+  RUN_TEST(test_encode_set_channel_map);
   RUN_TEST(test_encode_config);
   RUN_TEST(test_encode_info);
   RUN_TEST(test_encode_imu);
@@ -468,6 +532,8 @@ static int runTests() {
   RUN_TEST(test_decode_set_streams);
   RUN_TEST(test_decode_set_alignment);
   RUN_TEST(test_decode_set_deadband);
+  RUN_TEST(test_decode_set_channel_map);
+  RUN_TEST(test_is_valid_channel_map);
   RUN_TEST(test_decode_wrong_length);
   RUN_TEST(test_session_starts_disconnected);
   RUN_TEST(test_session_hello_connects_and_replies_info);
@@ -485,6 +551,9 @@ static int runTests() {
   RUN_TEST(test_session_set_deadband_without_hello_ignored);
   RUN_TEST(test_session_set_deadband_is_taken_once);
   RUN_TEST(test_session_set_deadband_out_of_range_ignored);
+  RUN_TEST(test_session_set_channel_map_without_hello_ignored);
+  RUN_TEST(test_session_set_channel_map_is_taken_once);
+  RUN_TEST(test_session_set_channel_map_invalid_ignored);
   return UNITY_END();
 }
 

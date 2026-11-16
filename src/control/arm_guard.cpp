@@ -1,6 +1,12 @@
 #include "arm_guard.h"
 
-void ArmGuard::update(bool switchOn, uint16_t throttle, bool hasSignal) {
+#include "utils/utils.h"
+
+void ArmGuard::update(uint16_t armChannel, uint16_t throttleChannel,
+                      bool hasSignal) {
+  bool switchOn = armChannel > ARM_SWITCH_ON;
+  bool throttleLow = throttleChannel <= RC_MIN + THROTTLE_DEADBAND;
+
   if (armed) {
     if (!hasSignal) {
       armed = false;
@@ -25,7 +31,7 @@ void ArmGuard::update(bool switchOn, uint16_t throttle, bool hasSignal) {
 
   switchWasOff = false;
 
-  if (throttle > 0) {
+  if (!throttleLow) {
     logger.logWarning("Armamento rifiutato: abbassa il gas e riprova");
     return;
   }

@@ -50,4 +50,5 @@ export const CONFIG = {
   alignment: 3,
   deadband: 5,
   yaw_deadband: 8,
+  channel_map: { roll: 1, pitch: 2, throttle: 0, yaw: 3, arm: 6 },
 };

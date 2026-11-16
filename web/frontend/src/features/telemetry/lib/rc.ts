@@ -4,27 +4,39 @@
  * 1500 al centro), come fanno Betaflight e le radio EdgeTX.
  */
 
-export const CHANNEL_COUNT = 16;
+import type { ChannelMap } from "@/lib/drone/events";
 
-// Ordine AETR, quello di default di EdgeTX: i primi quattro sono gli stick.
-export const ROLL = 0;
-export const PITCH = 1;
-export const THROTTLE = 2;
-export const YAW = 3;
+export const CHANNEL_COUNT = 16;
 
 export const US_MIN = 988;
 export const US_MAX = 2012;
 
 const CRSF_CENTER = 992;
 
-/** Il nome della funzione di ogni canale: Rollio, ..., AUX1-AUX12. */
-export const CHANNEL_FUNCTIONS: readonly string[] = [
-  "Rollio",
-  "Beccheggio",
-  "Gas",
-  "Imbardata",
-  ...Array.from({ length: CHANNEL_COUNT - 4 }, (_, i) => `AUX${i + 1}`),
-];
+export const FUNCTION_NAMES: Record<keyof ChannelMap, string> = {
+  roll: "Rollio",
+  pitch: "Beccheggio",
+  throttle: "Gas",
+  yaw: "Imbardata",
+  arm: "Armamento",
+};
+
+/**
+ * Il nome della funzione di ogni canale secondo la mappa. Gli altri sono
+ * AUX come in Betaflight (AUX1 = CH5); uno dei primi quattro non usato è
+ * "Libero". null: canale senza un comando della mappa.
+ */
+export function channelFunctions(
+  map: ChannelMap
+): { name: string; role: keyof ChannelMap | null }[] {
+  const roles = Object.entries(map) as [keyof ChannelMap, number][];
+
+  return Array.from({ length: CHANNEL_COUNT }, (_, i) => {
+    const role = roles.find(([, channel]) => channel === i)?.[0] ?? null;
+    if (role !== null) return { name: FUNCTION_NAMES[role], role };
+    return { name: i < 4 ? "Libero" : `AUX${i - 3}`, role };
+  });
+}
 
 /** Grezzo CRSF → µs. 0 vuol dire "mai ricevuto": null. */
 export function crsfToUs(raw: number): number | null {

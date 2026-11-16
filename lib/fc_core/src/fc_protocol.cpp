@@ -18,7 +18,8 @@ constexpr size_t RC_LEN = 4 + CHANNELS * 2 + 2; // 38
 constexpr size_t STATUS_LEN = 3 * 2 + 4;        // 10
 constexpr size_t SET_ALIGNMENT_LEN = 1;
 constexpr size_t SET_DEADBAND_LEN = 2;
-constexpr size_t CONFIG_LEN = 3;
+constexpr size_t SET_CHANNEL_MAP_LEN = 5;
+constexpr size_t CONFIG_LEN = 3 + SET_CHANNEL_MAP_LEN;
 constexpr size_t BATTERY_LEN = 2 * 2;
 
 // Little-endian: prima il byte meno significativo. Lo scriviamo a mano invece
@@ -27,6 +28,15 @@ constexpr size_t BATTERY_LEN = 2 * 2;
 void putU16(uint8_t *ptr, uint16_t v) {
   ptr[0] = uint8_t(v);
   ptr[1] = uint8_t(v >> 8);
+}
+
+// Stesso ordine in SET_CHANNEL_MAP e in CONFIG: roll, pitch, gas, yaw, arm.
+void putChannelMap(uint8_t *ptr, const ChannelMapMsg &map) {
+  ptr[0] = map.roll;
+  ptr[1] = map.pitch;
+  ptr[2] = map.throttle;
+  ptr[3] = map.yaw;
+  ptr[4] = map.arm;
 }
 
 void putU32(uint8_t *ptr, uint32_t v) {
@@ -127,10 +137,16 @@ size_t encodeSetDeadband(const DeadbandMsg &msg, uint8_t *out) {
   return finishFrame(SET_DEADBAND, SET_DEADBAND_LEN, out);
 }
 
+size_t encodeSetChannelMap(const ChannelMapMsg &msg, uint8_t *out) {
+  putChannelMap(out + PAYLOAD_INDEX, msg);
+  return finishFrame(SET_CHANNEL_MAP, SET_CHANNEL_MAP_LEN, out);
+}
+
 size_t encodeConfig(const ConfigMsg &msg, uint8_t *out) {
   out[PAYLOAD_INDEX + 0] = msg.alignment;
   out[PAYLOAD_INDEX + 1] = msg.deadband;
   out[PAYLOAD_INDEX + 2] = msg.yawDeadband;
+  putChannelMap(out + PAYLOAD_INDEX + 3, msg.channelMap);
   return finishFrame(CONFIG, CONFIG_LEN, out);
 }
 
@@ -250,6 +266,34 @@ bool decodeSetDeadband(const uint8_t *payload, size_t length,
     return false;
   msg.deadband = payload[0];
   msg.yawDeadband = payload[1];
+  return true;
+}
+
+bool decodeSetChannelMap(const uint8_t *payload, size_t length,
+                         ChannelMapMsg &msg) {
+  if (length != SET_CHANNEL_MAP_LEN)
+    return false;
+  msg.roll = payload[0];
+  msg.pitch = payload[1];
+  msg.throttle = payload[2];
+  msg.yaw = payload[3];
+  msg.arm = payload[4];
+  return true;
+}
+
+bool isValidChannelMap(const ChannelMapMsg &msg) {
+  const uint8_t channels[] = {msg.roll, msg.pitch, msg.throttle, msg.yaw,
+                              msg.arm};
+  constexpr size_t count = sizeof(channels);
+
+  for (size_t i = 0; i < count; i++) {
+    if (channels[i] >= CHANNELS)
+      return false;
+    for (size_t j = i + 1; j < count; j++) {
+      if (channels[i] == channels[j])
+        return false;
+    }
+  }
   return true;
 }
 

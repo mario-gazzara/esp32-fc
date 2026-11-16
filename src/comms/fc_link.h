@@ -62,6 +62,11 @@ public:
     return session.takeDeadband(deadband);
   }
 
+  // Come takeAlignmentRequest, per la mappa dei canali.
+  bool takeChannelMapRequest(fcp::ChannelMapMsg &channelMap) {
+    return session.takeChannelMap(channelMap);
+  }
+
   // Manda un messaggio come frame LOG, che finisce nella console
   // dell'interfaccia. Se non è collegata non fa niente: a scegliere dove va
   // un messaggio ci pensa Logger.

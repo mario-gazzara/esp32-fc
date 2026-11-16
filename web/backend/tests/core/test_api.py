@@ -11,6 +11,7 @@ from starlette.testclient import WebSocketTestSession
 from app.main import create_app
 from app.protocol.messages import (
     Battery,
+    ChannelMap,
     Config,
     Imu,
     Log,
@@ -21,6 +22,7 @@ from app.protocol.messages import (
     encode_info,
     encode_log,
     encode_set_alignment,
+    encode_set_channel_map,
     encode_set_deadband,
 )
 from app.settings import Settings
@@ -158,12 +160,13 @@ def test_alignment_goes_to_the_drone_and_comes_back_as_config(client: TestClient
         assert response.json() == {"alignment": 3}
         assert encode_set_alignment(3) in _wait_received(drone, encode_set_alignment(3))
 
-        drone.send(encode_config(Config(3, 0, 0)))
+        drone.send(encode_config(Config(3, 0, 0, ChannelMap())))
         assert receive_until(ws, "config") == {
             "type": "config",
             "alignment": 3,
             "deadband": 0,
             "yaw_deadband": 0,
+            "channel_map": {"roll": 0, "pitch": 1, "throttle": 2, "yaw": 3, "arm": 4},
         }
         assert client.get("/api/link/alignment").json() == {"alignment": 3}
 
@@ -200,14 +203,59 @@ def test_deadband_goes_to_the_drone_and_comes_back_as_config(client: TestClient,
         assert response.json() == {"deadband": 5, "yaw_deadband": 10}
         assert encode_set_deadband(5, 10) in _wait_received(drone, encode_set_deadband(5, 10))
 
-        drone.send(encode_config(Config(3, 5, 10)))
+        drone.send(encode_config(Config(3, 5, 10, ChannelMap())))
         assert receive_until(ws, "config") == {
             "type": "config",
             "alignment": 3,
             "deadband": 5,
             "yaw_deadband": 10,
+            "channel_map": {"roll": 0, "pitch": 1, "throttle": 2, "yaw": 3, "arm": 4},
         }
         assert client.get("/api/link/deadband").json() == {"deadband": 5, "yaw_deadband": 10}
+
+
+TAER = {"roll": 1, "pitch": 2, "throttle": 0, "yaw": 3, "arm": 4}
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        TAER | {"arm": 16},
+        TAER | {"roll": -1},
+        TAER | {"arm": 1},  # stesso canale del roll
+        {"roll": 1, "pitch": 2, "throttle": 0, "yaw": 3},
+    ],
+)
+def test_channel_map_invalid_is_refused(client: TestClient, body: dict[str, int]):
+    assert client.put("/api/link/channel-map", json=body).status_code == 422
+
+
+def test_channel_map_without_a_drone_is_a_conflict(client: TestClient):
+    assert client.get("/api/link/channel-map").json() == {"channel_map": None}
+
+    response = client.put("/api/link/channel-map", json=TAER)
+
+    assert response.status_code == 409
+    assert response.json()["error"]["code"] == "link_error"
+
+
+def test_channel_map_goes_to_the_drone_and_comes_back_as_config(
+    client: TestClient, drone: FakeDrone
+):
+    taer = ChannelMap(roll=1, pitch=2, throttle=0, yaw=3, arm=4)
+
+    with client.websocket_connect("/api/ws") as ws:
+        client.post("/api/link", json={"port": drone.port})
+        drone.send(encode_info(1, "esp32-fc"))
+        receive_until(ws, "link", mode="binary")
+
+        response = client.put("/api/link/channel-map", json=TAER)
+        assert response.json() == TAER
+        assert encode_set_channel_map(taer) in _wait_received(drone, encode_set_channel_map(taer))
+
+        drone.send(encode_config(Config(3, 5, 10, taer)))
+        assert receive_until(ws, "config")["channel_map"] == TAER
+        assert client.get("/api/link/channel-map").json() == {"channel_map": TAER}
 
 
 def _wait_received(drone: FakeDrone, data: bytes, timeout: float = 1.0) -> bytes:
