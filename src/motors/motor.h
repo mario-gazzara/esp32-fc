@@ -29,4 +29,12 @@ public:
   // Gas da 0 a THROTTLE_MAX: 0 = fermo, 1 = minimo, THROTTLE_MAX = massimo.
   // Valori più alti vengono limitati a THROTTLE_MAX.
   virtual void setThrottle(uint16_t throttle) = 0;
+
+  // Gas da 0.0 a 1.0, come lo dà il mixer: 0.0 = minimo da armato (IDLE),
+  // 1.0 = THROTTLE_MAX. Non ferma mai il motore: per quello c'è stop().
+  void setNormalizedThrottle(float throttle);
+
+private:
+  // Gas minimo da armato, frazione di THROTTLE_MAX: 5.5% come Betaflight.
+  static constexpr float IDLE = 0.055f;
 };
