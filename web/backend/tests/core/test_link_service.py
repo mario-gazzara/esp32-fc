@@ -5,6 +5,7 @@ from collections.abc import AsyncIterator
 import pytest
 
 from app.core.services.link_service import (
+    Deadband,
     LinkError,
     LinkEvent,
     LinkMode,
@@ -25,6 +26,7 @@ from app.protocol.messages import (
     encode_info,
     encode_log,
     encode_set_alignment,
+    encode_set_deadband,
     encode_set_streams,
 )
 from tests.conftest import TEST_BAUDRATE
@@ -200,18 +202,39 @@ async def test_alignment_is_sent_and_the_config_is_published_once(link, drone: F
         await drone.wait_for(encode_set_alignment(3))
 
         # Il drone conferma, e ripete CONFIG dopo ogni INFO: passa una volta sola.
-        drone.send(encode_config(Config(3)) * 2)
-        assert await next_matching(events, Config) == Config(3)
-        assert link.config == Config(3)
+        drone.send(encode_config(Config(3, 0, 0)) * 2)
+        assert await next_matching(events, Config) == Config(3, 0, 0)
+        assert link.config == Config(3, 0, 0)
 
         drone.send(encode_log(Log(LogLevel.INFO, "dopo")))
         assert await next_matching(events, Log) == Log(LogLevel.INFO, "dopo")
         assert all(not isinstance(event, Config) for event in _drain(events))
 
 
+async def test_deadband_needs_the_drone_in_binary(link, drone: FakeDrone):
+    await link.connect(drone.port)
+
+    with pytest.raises(LinkError):
+        await link.set_deadband(Deadband(5, 10))
+
+
+async def test_deadband_is_sent_and_the_config_is_published(link, drone: FakeDrone):
+    async with link.subscribe() as events:
+        await link.connect(drone.port)
+        drone.send(encode_info(1, "esp32-fc"))
+        await wait_for_mode(link, LinkMode.BINARY)
+
+        assert await link.set_deadband(Deadband(5, 10)) == Deadband(5, 10)
+        await drone.wait_for(encode_set_deadband(5, 10))
+
+        drone.send(encode_config(Config(3, 5, 10)))
+        assert await next_matching(events, Config) == Config(3, 5, 10)
+        assert link.config == Config(3, 5, 10)
+
+
 async def test_a_new_subscriber_gets_the_known_config(link, drone: FakeDrone):
     await link.connect(drone.port)
-    drone.send(encode_info(1, "esp32-fc") + encode_config(Config(5)))
+    drone.send(encode_info(1, "esp32-fc") + encode_config(Config(5, 0, 0)))
 
     async with asyncio.timeout(1):
         while link.config is None:
@@ -219,12 +242,12 @@ async def test_a_new_subscriber_gets_the_known_config(link, drone: FakeDrone):
 
     async with link.subscribe() as events:
         assert isinstance(await events.get(), LinkState)
-        assert await events.get() == Config(5)
+        assert await events.get() == Config(5, 0, 0)
 
 
 async def test_the_config_is_forgotten_on_disconnect(link, drone: FakeDrone):
     await link.connect(drone.port)
-    drone.send(encode_info(1, "esp32-fc") + encode_config(Config(5)))
+    drone.send(encode_info(1, "esp32-fc") + encode_config(Config(5, 0, 0)))
 
     async with asyncio.timeout(1):
         while link.config is None:

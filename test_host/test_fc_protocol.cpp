@@ -39,7 +39,7 @@ int feedAll(fcp::FrameParser &parser, const uint8_t *data, size_t length) {
 TEST_SUITE("crc8") {
   TEST_CASE("vettore standard CRC-8/DVB-S2: '123456789' -> 0xBC") {
     const uint8_t msg[] = {'1', '2', '3', '4', '5', '6', '7', '8', '9'};
-    CHECK(fcp::crc8(msg, sizeof(msg)) == 0xBC);
+    CHECK(fcp::computeCrc8(msg, sizeof(msg)) == 0xBC);
   }
 }
 
@@ -62,11 +62,17 @@ TEST_SUITE("codifica") {
                        fcp::encodeSetAlignment(3, out));
   }
 
+  TEST_CASE("SET_DEADBAND") {
+    uint8_t out[fcp::MAX_FRAME];
+    fcp::DeadbandMsg msg{5, 10};
+    checkMatchesVector("set_deadband_5_10", out,
+                       fcp::encodeSetDeadband(msg, out));
+  }
+
   TEST_CASE("CONFIG") {
     uint8_t out[fcp::MAX_FRAME];
-    fcp::ConfigMsg msg{3};
-    checkMatchesVector("config_alignment_3", out,
-                       fcp::encodeConfig(msg, out));
+    fcp::ConfigMsg msg{3, 5, 10};
+    checkMatchesVector("config_3_5_10", out, fcp::encodeConfig(msg, out));
   }
 
   TEST_CASE("INFO") {
@@ -124,7 +130,7 @@ TEST_SUITE("codifica") {
 
     fcp::FrameParser parser;
     CHECK(feedAll(parser, out, length) == 1);
-    CHECK(parser.length() == 255);
+    CHECK(parser.getLength() == 255);
   }
 
   TEST_CASE("il taglio non spezza un carattere UTF-8") {
@@ -150,9 +156,9 @@ TEST_SUITE("parser") {
         CHECK_FALSE(parser.feed(frame[i]));
       CHECK(parser.feed(frame[length - 1]));
 
-      CHECK(parser.type() == frame[2]);
-      CHECK(parser.length() == frame[1]);
-      CHECK(memcmp(parser.payload(), frame + 3, frame[1]) == 0);
+      CHECK(parser.getType() == frame[2]);
+      CHECK(parser.getLength() == frame[1]);
+      CHECK(memcmp(parser.getPayload(), frame + 3, frame[1]) == 0);
     }
   }
 
@@ -165,7 +171,7 @@ TEST_SUITE("parser") {
     CHECK(feedAll(parser, reinterpret_cast<const uint8_t *>(text),
                   strlen(text)) == 0);
     CHECK(feedAll(parser, frame, length) == 1);
-    CHECK(parser.type() == fcp::STATUS);
+    CHECK(parser.getType() == fcp::STATUS);
   }
 
   TEST_CASE("CRC sbagliato: frame scartato, quello dopo arriva") {
@@ -179,7 +185,7 @@ TEST_SUITE("parser") {
     fcp::FrameParser parser;
     CHECK(feedAll(parser, bad, badLength) == 0);
     CHECK(feedAll(parser, good, goodLength) == 1);
-    CHECK(parser.type() == fcp::HELLO);
+    CHECK(parser.getType() == fcp::HELLO);
   }
 
   TEST_CASE("frame attaccati uno all'altro") {
@@ -190,7 +196,7 @@ TEST_SUITE("parser") {
 
     fcp::FrameParser parser;
     CHECK(feedAll(parser, stream, length) == 3);
-    CHECK(parser.type() == fcp::LOG);
+    CHECK(parser.getType() == fcp::LOG);
   }
 
   TEST_CASE("payload vuoto e tipo sconosciuto passano") {
@@ -199,8 +205,8 @@ TEST_SUITE("parser") {
 
     fcp::FrameParser parser;
     CHECK(feedAll(parser, frame, length) == 1);
-    CHECK(parser.type() == 0x7F);
-    CHECK(parser.length() == 0);
+    CHECK(parser.getType() == 0x7F);
+    CHECK(parser.getLength() == 0);
   }
 }
 
@@ -212,7 +218,7 @@ TEST_SUITE("decodifica") {
     REQUIRE(feedAll(parser, frame, length) == 1);
 
     uint8_t version = 0;
-    CHECK(fcp::decodeHello(parser.payload(), parser.length(), version));
+    CHECK(fcp::decodeHello(parser.getPayload(), parser.getLength(), version));
     CHECK(version == 1);
   }
 
@@ -223,7 +229,7 @@ TEST_SUITE("decodifica") {
     REQUIRE(feedAll(parser, frame, length) == 1);
 
     fcp::SetStreamsMsg msg{};
-    CHECK(fcp::decodeSetStreams(parser.payload(), parser.length(), msg));
+    CHECK(fcp::decodeSetStreams(parser.getPayload(), parser.getLength(), msg));
     CHECK(msg.imuHz == 100);
     CHECK(msg.rcHz == 50);
   }
@@ -235,13 +241,29 @@ TEST_SUITE("decodifica") {
     REQUIRE(feedAll(parser, frame, length) == 1);
 
     uint8_t alignment = 0;
-    CHECK(fcp::decodeSetAlignment(parser.payload(), parser.length(),
+    CHECK(fcp::decodeSetAlignment(parser.getPayload(), parser.getLength(),
                                   alignment));
     CHECK(alignment == 3);
 
     const uint8_t two[2] = {1, 2};
     CHECK_FALSE(fcp::decodeSetAlignment(two, 0, alignment));
     CHECK_FALSE(fcp::decodeSetAlignment(two, 2, alignment));
+  }
+
+  TEST_CASE("SET_DEADBAND dal frame di riferimento") {
+    uint8_t frame[fcp::MAX_FRAME];
+    size_t length = vectorBytes("set_deadband_5_10", frame);
+    fcp::FrameParser parser;
+    REQUIRE(feedAll(parser, frame, length) == 1);
+
+    fcp::DeadbandMsg msg{0, 0};
+    CHECK(fcp::decodeSetDeadband(parser.getPayload(), parser.getLength(), msg));
+    CHECK(msg.deadband == 5);
+    CHECK(msg.yawDeadband == 10);
+
+    const uint8_t three[3] = {1, 2, 3};
+    CHECK_FALSE(fcp::decodeSetDeadband(three, 1, msg));
+    CHECK_FALSE(fcp::decodeSetDeadband(three, 3, msg));
   }
 
   TEST_CASE("lunghezza sbagliata -> false") {
@@ -281,15 +303,15 @@ TEST_SUITE("sessione") {
   TEST_CASE("all'avvio nessuno è collegato e non si manda niente") {
     fcp::Session session;
     session.update(5000000);
-    CHECK_FALSE(session.connected());
-    CHECK(session.imuHz() == 0);
-    CHECK(session.rcHz() == 0);
+    CHECK_FALSE(session.isConnected());
+    CHECK(session.getImuHz() == 0);
+    CHECK(session.getRcHz() == 0);
   }
 
   TEST_CASE("HELLO collega e chiede di rispondere con INFO") {
     fcp::Session session;
     CHECK(deliver(session, "hello_v1", 1000) == fcp::Session::Reply::Info);
-    CHECK(session.connected());
+    CHECK(session.isConnected());
   }
 
   TEST_CASE("HELLO con lunghezza sbagliata viene ignorato") {
@@ -297,14 +319,14 @@ TEST_SUITE("sessione") {
     const uint8_t payload[2] = {1, 0};
     CHECK(session.handleFrame(fcp::HELLO, payload, 2, 1000) ==
           fcp::Session::Reply::None);
-    CHECK_FALSE(session.connected());
+    CHECK_FALSE(session.isConnected());
   }
 
   TEST_CASE("SET_STREAMS senza HELLO viene ignorato") {
     fcp::Session session;
     sendSetStreams(session, 100, 50, 1000);
-    CHECK(session.imuHz() == 0);
-    CHECK(session.rcHz() == 0);
+    CHECK(session.getImuHz() == 0);
+    CHECK(session.getRcHz() == 0);
   }
 
   TEST_CASE("SET_STREAMS dopo HELLO imposta le frequenze") {
@@ -312,16 +334,16 @@ TEST_SUITE("sessione") {
     deliver(session, "hello_v1", 1000);
     CHECK(deliver(session, "set_streams_100_50", 2000) ==
           fcp::Session::Reply::None);
-    CHECK(session.imuHz() == 100);
-    CHECK(session.rcHz() == 50);
+    CHECK(session.getImuHz() == 100);
+    CHECK(session.getRcHz() == 50);
   }
 
   TEST_CASE("frequenze oltre il massimo vengono limitate") {
     fcp::Session session;
     deliver(session, "hello_v1", 1000);
     sendSetStreams(session, 5000, 400, 2000);
-    CHECK(session.imuHz() == fcp::MAX_IMU_HZ);
-    CHECK(session.rcHz() == fcp::MAX_RC_HZ);
+    CHECK(session.getImuHz() == fcp::MAX_IMU_HZ);
+    CHECK(session.getRcHz() == fcp::MAX_RC_HZ);
   }
 
   TEST_CASE("senza HELLO per 3 secondi si scollega e azzera le frequenze") {
@@ -330,12 +352,12 @@ TEST_SUITE("sessione") {
     deliver(session, "set_streams_100_50", 1000000);
 
     session.update(1000000 + fcp::Session::TIMEOUT_US - 1);
-    CHECK(session.connected());
+    CHECK(session.isConnected());
 
     session.update(1000000 + fcp::Session::TIMEOUT_US);
-    CHECK_FALSE(session.connected());
-    CHECK(session.imuHz() == 0);
-    CHECK(session.rcHz() == 0);
+    CHECK_FALSE(session.isConnected());
+    CHECK(session.getImuHz() == 0);
+    CHECK(session.getRcHz() == 0);
   }
 
   TEST_CASE("ogni HELLO sposta in avanti il timeout") {
@@ -343,16 +365,16 @@ TEST_SUITE("sessione") {
     deliver(session, "hello_v1", 0);
     deliver(session, "hello_v1", 2000000);
     session.update(4000000); // 4 s dal primo, 2 s dall'ultimo
-    CHECK(session.connected());
+    CHECK(session.isConnected());
   }
 
   TEST_CASE("il timeout funziona anche quando micros() riparte da zero") {
     fcp::Session session;
     deliver(session, "hello_v1", 0xFFFFFF00u);
     session.update(1000000); // ~1 s dopo, oltre lo zero
-    CHECK(session.connected());
+    CHECK(session.isConnected());
     session.update(0xFFFFFF00u + fcp::Session::TIMEOUT_US);
-    CHECK_FALSE(session.connected());
+    CHECK_FALSE(session.isConnected());
   }
 
   TEST_CASE("tipi sconosciuti o diretti al PC non cambiano niente") {
@@ -360,7 +382,7 @@ TEST_SUITE("sessione") {
     CHECK(deliver(session, "empty_payload_type_7f", 1000) ==
           fcp::Session::Reply::None);
     CHECK(deliver(session, "status", 1000) == fcp::Session::Reply::None);
-    CHECK_FALSE(session.connected());
+    CHECK_FALSE(session.isConnected());
   }
 
   TEST_CASE("SET_ALIGNMENT senza HELLO viene ignorato") {
@@ -388,5 +410,32 @@ TEST_SUITE("sessione") {
     deliver(session, "set_alignment_8", 2000);
     uint8_t alignment = 0;
     CHECK_FALSE(session.takeAlignment(alignment));
+  }
+
+  TEST_CASE("SET_DEADBAND senza HELLO viene ignorato") {
+    fcp::Session session;
+    deliver(session, "set_deadband_5_10", 1000);
+    fcp::DeadbandMsg msg{0, 0};
+    CHECK_FALSE(session.takeDeadband(msg));
+  }
+
+  TEST_CASE("SET_DEADBAND dopo HELLO si ritira una volta sola") {
+    fcp::Session session;
+    deliver(session, "hello_v1", 1000);
+    deliver(session, "set_deadband_5_10", 2000);
+
+    fcp::DeadbandMsg msg{0, 0};
+    CHECK(session.takeDeadband(msg));
+    CHECK(msg.deadband == 5);
+    CHECK(msg.yawDeadband == 10);
+    CHECK_FALSE(session.takeDeadband(msg));
+  }
+
+  TEST_CASE("SET_DEADBAND fuori scala viene ignorato") {
+    fcp::Session session;
+    deliver(session, "hello_v1", 1000);
+    deliver(session, "set_deadband_101", 2000);
+    fcp::DeadbandMsg msg{0, 0};
+    CHECK_FALSE(session.takeDeadband(msg));
   }
 }

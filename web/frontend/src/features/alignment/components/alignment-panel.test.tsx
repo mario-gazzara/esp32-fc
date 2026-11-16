@@ -28,7 +28,12 @@ function connect(alignment: number) {
         error: null,
       })
     );
-    droneStore.dispatch({ type: "config", alignment });
+    droneStore.dispatch({
+      type: "config",
+      alignment,
+      deadband: 0,
+      yaw_deadband: 0,
+    });
   });
 }
 

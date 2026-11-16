@@ -57,6 +57,8 @@ class ConfigEvent(BaseModel):
 
     type: Literal["config"] = "config"
     alignment: int  # 0-7, vedi AlignmentWrite
+    deadband: int  # 0-100, roll e pitch
+    yaw_deadband: int  # 0-100
 
 
 type TelemetryEvent = Annotated[

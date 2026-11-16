@@ -36,7 +36,7 @@ inline int buildFrame(uint8_t type, const uint8_t *payload, int payloadLen, uint
   out[1] = uint8_t(payloadLen + 2); // type + payload + crc
   out[2] = type;
   memcpy(out + 3, payload, payloadLen);
-  out[3 + payloadLen] = crsf::crc8(out + 2, payloadLen + 1);
+  out[3 + payloadLen] = crsf::computeCrc8(out + 2, payloadLen + 1);
   return payloadLen + 4;
 }
 

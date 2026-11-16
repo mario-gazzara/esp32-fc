@@ -7,7 +7,9 @@ Flight controller su ESP32 (PlatformIO + Arduino framework).
 | Percorso | Contenuto |
 |----------|-----------|
 | `src/main.cpp` | Firmware: apre UART2 verso la ricevente e decodifica i frame CRSF |
-| `lib/crsf_parser/` | Libreria CRSF (parser a stati, CRC8, decodifica canali a 11 bit) |
+| `src/` | Classi che usano Arduino, divise per cartella: `radio`, `motors`, `control`, `sensors`, `comms`, `utils`, `debug` |
+| `include/pins.h` | Tutti i pin dell'ESP32 usati dal firmware |
+| `lib/fc_core/` | C++ puro, testato anche sul Mac: parser CRSF, protocollo verso il PC, conti dell'IMU, timer |
 | `test/test_crsf/` | Unit test Unity, eseguibili in locale (`native`) e sulla scheda (`esp32dev`) |
 | `test/common/` | Helper condivisi dai test: costruzione di frame CRSF validi |
 | `test_host/` | Stessi test con doctest, compilati con `make` per il debug con lldb |

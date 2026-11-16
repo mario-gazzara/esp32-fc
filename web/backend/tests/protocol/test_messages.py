@@ -21,6 +21,7 @@ from app.protocol.messages import (
     encode_log,
     encode_rc,
     encode_set_alignment,
+    encode_set_deadband,
     encode_set_streams,
     encode_status,
 )
@@ -35,7 +36,7 @@ EXPECTED = {
     "rc": Rc(1000000, RC_CHANNELS, 150),
     "status": Status(1000, 3, 420, 61000),
     "log_warning": Log(LogLevel.WARNING, "gyro 0.5 °/s"),
-    "config_alignment_3": Config(3),
+    "config_3_5_10": Config(3, 5, 10),
     "battery": Battery(24350, 2213),
 }
 
@@ -55,6 +56,7 @@ def test_encode_the_commands_for_the_drone():
     assert encode_hello() == VECTORS["hello_v1"]
     assert encode_set_streams(100, 50) == VECTORS["set_streams_100_50"]
     assert encode_set_alignment(3) == VECTORS["set_alignment_3"]
+    assert encode_set_deadband(5, 10) == VECTORS["set_deadband_5_10"]
 
 
 def test_encode_the_drone_frames_like_the_firmware():
@@ -63,7 +65,7 @@ def test_encode_the_drone_frames_like_the_firmware():
     assert encode_rc(EXPECTED["rc"]) == VECTORS["rc"]
     assert encode_status(EXPECTED["status"]) == VECTORS["status"]
     assert encode_log(EXPECTED["log_warning"]) == VECTORS["log_warning"]
-    assert encode_config(EXPECTED["config_alignment_3"]) == VECTORS["config_alignment_3"]
+    assert encode_config(EXPECTED["config_3_5_10"]) == VECTORS["config_3_5_10"]
     assert encode_battery(EXPECTED["battery"]) == VECTORS["battery"]
 
 
@@ -89,8 +91,23 @@ def test_a_payload_of_the_wrong_length_is_ignored(type_: MessageType):
     assert decode(Frame(type_, bytes(5))) is None
 
 
-def test_a_config_out_of_range_is_ignored():
-    assert decode(Frame(MessageType.CONFIG, bytes([8]))) is None
+@pytest.mark.parametrize("payload", [bytes([3]), bytes([3, 5]), bytes([3, 5, 10, 0])])
+def test_a_config_of_the_old_or_wrong_length_is_ignored(payload: bytes):
+    assert decode(Frame(MessageType.CONFIG, payload)) is None
+
+
+@pytest.mark.parametrize("payload", [bytes([8, 5, 10]), bytes([3, 101, 10]), bytes([3, 5, 101])])
+def test_a_config_out_of_range_is_ignored(payload: bytes):
+    assert decode(Frame(MessageType.CONFIG, payload)) is None
+
+
+def test_a_config_at_the_limits_is_accepted():
+    assert decode(Frame(MessageType.CONFIG, bytes([7, 100, 100]))) == Config(7, 100, 100)
+
+
+def test_the_out_of_range_deadband_vector_has_the_command_layout():
+    # Il drone lo deve scartare; qui si controlla solo che il frame sia quello giusto.
+    assert _frame("set_deadband_101") == Frame(MessageType.SET_DEADBAND, bytes([101, 0]))
 
 
 def test_a_log_with_an_unknown_level_is_ignored():

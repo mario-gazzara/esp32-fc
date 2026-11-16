@@ -104,13 +104,29 @@ describe("DroneStore", () => {
     expect(store.getSnapshot().link.mode).toBe("closed");
   });
 
-  it("ricorda l'allineamento dell'IMU mandato dal drone", () => {
+  it("ricorda le impostazioni mandate dal drone", () => {
     const { store } = manualStore();
     expect(store.getSnapshot().alignment).toBeNull();
+    expect(store.getSnapshot().deadband).toBeNull();
+    expect(store.getSnapshot().yawDeadband).toBeNull();
 
     store.dispatch(event(LINK_BINARY));
     store.dispatch(event(CONFIG));
 
+    expect(store.getSnapshot().alignment).toBe(3);
+    expect(store.getSnapshot().deadband).toBe(5);
+    expect(store.getSnapshot().yawDeadband).toBe(8);
+  });
+
+  it("applyConfig cambia solo i campi passati", () => {
+    const { store } = manualStore();
+    store.dispatch(event(LINK_BINARY));
+    store.dispatch(event(CONFIG));
+
+    store.applyConfig({ deadband: 12 });
+
+    expect(store.getSnapshot().deadband).toBe(12);
+    expect(store.getSnapshot().yawDeadband).toBe(8);
     expect(store.getSnapshot().alignment).toBe(3);
   });
 
@@ -128,6 +144,8 @@ describe("DroneStore", () => {
     expect(snapshot.rc).toBeNull();
     expect(snapshot.rcRange).toBeNull();
     expect(snapshot.alignment).toBeNull();
+    expect(snapshot.deadband).toBeNull();
+    expect(snapshot.yawDeadband).toBeNull();
   });
 
   it("lo stesso stato del collegamento, ripetuto, non cancella niente", () => {

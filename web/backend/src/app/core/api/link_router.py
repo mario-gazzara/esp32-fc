@@ -1,16 +1,23 @@
 from fastapi import APIRouter
 
 from app.core.deps import LinkServiceDep
-from app.core.mappers.link_mapper import to_alignment_read, to_link_read, to_streams_read
+from app.core.mappers.link_mapper import (
+    to_alignment_read,
+    to_deadband_read,
+    to_link_read,
+    to_streams_read,
+)
 from app.core.schemas.link_schema import (
     AlignmentRead,
     AlignmentWrite,
+    DeadbandRead,
+    DeadbandWrite,
     LinkConnect,
     LinkRead,
     StreamsRead,
     StreamsWrite,
 )
-from app.core.services.link_service import Streams
+from app.core.services.link_service import Deadband, Streams
 
 router = APIRouter(prefix="/link", tags=["link"])
 
@@ -50,3 +57,15 @@ async def get_alignment(link: LinkServiceDep) -> AlignmentRead:
 async def set_alignment(body: AlignmentWrite, link: LinkServiceDep) -> AlignmentRead:
     """Il drone lo applica e lo salva in flash; la conferma arriva sul WebSocket (config)."""
     return AlignmentRead(alignment=await link.set_alignment(body.alignment))
+
+
+@router.get("/deadband")
+async def get_deadband(link: LinkServiceDep) -> DeadbandRead:
+    return to_deadband_read(link.config)
+
+
+@router.put("/deadband")
+async def set_deadband(body: DeadbandWrite, link: LinkServiceDep) -> DeadbandRead:
+    """Il drone la applica e la salva in flash; la conferma arriva sul WebSocket (config)."""
+    deadband = Deadband(deadband=body.deadband, yaw_deadband=body.yaw_deadband)
+    return to_deadband_read(await link.set_deadband(deadband))

@@ -36,7 +36,7 @@ static int feedAll(fcp::FrameParser &parser, const uint8_t *data,
 
 void test_crc8_standard_vector() {
   const uint8_t msg[] = {'1', '2', '3', '4', '5', '6', '7', '8', '9'};
-  TEST_ASSERT_EQUAL_HEX8(0xBC, fcp::crc8(msg, sizeof(msg)));
+  TEST_ASSERT_EQUAL_HEX8(0xBC, fcp::computeCrc8(msg, sizeof(msg)));
 }
 
 // ---------- codifica ----------
@@ -58,10 +58,17 @@ void test_encode_set_alignment() {
   assertMatchesVector("set_alignment_3", out, fcp::encodeSetAlignment(3, out));
 }
 
+void test_encode_set_deadband() {
+  uint8_t out[fcp::MAX_FRAME];
+  fcp::DeadbandMsg msg{5, 10};
+  assertMatchesVector("set_deadband_5_10", out,
+                      fcp::encodeSetDeadband(msg, out));
+}
+
 void test_encode_config() {
   uint8_t out[fcp::MAX_FRAME];
-  fcp::ConfigMsg msg{3};
-  assertMatchesVector("config_alignment_3", out, fcp::encodeConfig(msg, out));
+  fcp::ConfigMsg msg{3, 5, 10};
+  assertMatchesVector("config_3_5_10", out, fcp::encodeConfig(msg, out));
 }
 
 void test_encode_info() {
@@ -122,7 +129,7 @@ void test_encode_long_text_is_truncated() {
 
   fcp::FrameParser parser;
   TEST_ASSERT_EQUAL_INT(1, feedAll(parser, out, length));
-  TEST_ASSERT_EQUAL_UINT8(255, parser.length());
+  TEST_ASSERT_EQUAL_UINT8(255, parser.getLength());
 }
 
 void test_truncation_does_not_split_utf8() {
@@ -150,10 +157,10 @@ void test_parser_accepts_all_vectors_on_last_byte() {
       TEST_ASSERT_FALSE_MESSAGE(parser.feed(frame[i]), v.name);
     TEST_ASSERT_TRUE_MESSAGE(parser.feed(frame[length - 1]), v.name);
 
-    TEST_ASSERT_EQUAL_UINT8_MESSAGE(frame[2], parser.type(), v.name);
-    TEST_ASSERT_EQUAL_UINT8_MESSAGE(frame[1], parser.length(), v.name);
+    TEST_ASSERT_EQUAL_UINT8_MESSAGE(frame[2], parser.getType(), v.name);
+    TEST_ASSERT_EQUAL_UINT8_MESSAGE(frame[1], parser.getLength(), v.name);
     if (frame[1] > 0)
-      TEST_ASSERT_EQUAL_HEX8_ARRAY_MESSAGE(frame + 3, parser.payload(),
+      TEST_ASSERT_EQUAL_HEX8_ARRAY_MESSAGE(frame + 3, parser.getPayload(),
                                            frame[1], v.name);
   }
 }
@@ -168,7 +175,7 @@ void test_parser_ignores_text_before_frame() {
       0, feedAll(parser, reinterpret_cast<const uint8_t *>(text),
                  strlen(text)));
   TEST_ASSERT_EQUAL_INT(1, feedAll(parser, frame, length));
-  TEST_ASSERT_EQUAL_UINT8(fcp::STATUS, parser.type());
+  TEST_ASSERT_EQUAL_UINT8(fcp::STATUS, parser.getType());
 }
 
 void test_parser_bad_crc_then_good_frame() {
@@ -182,7 +189,7 @@ void test_parser_bad_crc_then_good_frame() {
   fcp::FrameParser parser;
   TEST_ASSERT_EQUAL_INT(0, feedAll(parser, bad, badLength));
   TEST_ASSERT_EQUAL_INT(1, feedAll(parser, good, goodLength));
-  TEST_ASSERT_EQUAL_UINT8(fcp::HELLO, parser.type());
+  TEST_ASSERT_EQUAL_UINT8(fcp::HELLO, parser.getType());
 }
 
 void test_parser_back_to_back_frames() {
@@ -193,7 +200,7 @@ void test_parser_back_to_back_frames() {
 
   fcp::FrameParser parser;
   TEST_ASSERT_EQUAL_INT(3, feedAll(parser, stream, length));
-  TEST_ASSERT_EQUAL_UINT8(fcp::LOG, parser.type());
+  TEST_ASSERT_EQUAL_UINT8(fcp::LOG, parser.getType());
 }
 
 void test_parser_empty_payload_unknown_type() {
@@ -202,8 +209,8 @@ void test_parser_empty_payload_unknown_type() {
 
   fcp::FrameParser parser;
   TEST_ASSERT_EQUAL_INT(1, feedAll(parser, frame, length));
-  TEST_ASSERT_EQUAL_UINT8(0x7F, parser.type());
-  TEST_ASSERT_EQUAL_UINT8(0, parser.length());
+  TEST_ASSERT_EQUAL_UINT8(0x7F, parser.getType());
+  TEST_ASSERT_EQUAL_UINT8(0, parser.getLength());
 }
 
 // ---------- decodifica ----------
@@ -215,7 +222,8 @@ void test_decode_hello() {
   TEST_ASSERT_EQUAL_INT(1, feedAll(parser, frame, length));
 
   uint8_t version = 0;
-  TEST_ASSERT_TRUE(fcp::decodeHello(parser.payload(), parser.length(), version));
+  TEST_ASSERT_TRUE(
+      fcp::decodeHello(parser.getPayload(), parser.getLength(), version));
   TEST_ASSERT_EQUAL_UINT8(1, version);
 }
 
@@ -227,7 +235,7 @@ void test_decode_set_streams() {
 
   fcp::SetStreamsMsg msg{};
   TEST_ASSERT_TRUE(
-      fcp::decodeSetStreams(parser.payload(), parser.length(), msg));
+      fcp::decodeSetStreams(parser.getPayload(), parser.getLength(), msg));
   TEST_ASSERT_EQUAL_UINT16(100, msg.imuHz);
   TEST_ASSERT_EQUAL_UINT16(50, msg.rcHz);
 }
@@ -240,12 +248,30 @@ void test_decode_set_alignment() {
 
   uint8_t alignment = 0;
   TEST_ASSERT_TRUE(
-      fcp::decodeSetAlignment(parser.payload(), parser.length(), alignment));
+      fcp::decodeSetAlignment(parser.getPayload(), parser.getLength(),
+                              alignment));
   TEST_ASSERT_EQUAL_UINT8(3, alignment);
 
   const uint8_t two[2] = {1, 2};
   TEST_ASSERT_FALSE(fcp::decodeSetAlignment(two, 0, alignment));
   TEST_ASSERT_FALSE(fcp::decodeSetAlignment(two, 2, alignment));
+}
+
+void test_decode_set_deadband() {
+  uint8_t frame[fcp::MAX_FRAME];
+  size_t length = vectorBytes("set_deadband_5_10", frame);
+  fcp::FrameParser parser;
+  TEST_ASSERT_EQUAL_INT(1, feedAll(parser, frame, length));
+
+  fcp::DeadbandMsg msg{0, 0};
+  TEST_ASSERT_TRUE(
+      fcp::decodeSetDeadband(parser.getPayload(), parser.getLength(), msg));
+  TEST_ASSERT_EQUAL_UINT8(5, msg.deadband);
+  TEST_ASSERT_EQUAL_UINT8(10, msg.yawDeadband);
+
+  const uint8_t three[3] = {1, 2, 3};
+  TEST_ASSERT_FALSE(fcp::decodeSetDeadband(three, 1, msg));
+  TEST_ASSERT_FALSE(fcp::decodeSetDeadband(three, 3, msg));
 }
 
 void test_decode_wrong_length() {
@@ -278,16 +304,16 @@ static void sendSetStreams(fcp::Session &session, uint16_t imuHz,
 void test_session_starts_disconnected() {
   fcp::Session session;
   session.update(5000000);
-  TEST_ASSERT_FALSE(session.connected());
-  TEST_ASSERT_EQUAL_UINT16(0, session.imuHz());
-  TEST_ASSERT_EQUAL_UINT16(0, session.rcHz());
+  TEST_ASSERT_FALSE(session.isConnected());
+  TEST_ASSERT_EQUAL_UINT16(0, session.getImuHz());
+  TEST_ASSERT_EQUAL_UINT16(0, session.getRcHz());
 }
 
 void test_session_hello_connects_and_replies_info() {
   fcp::Session session;
   TEST_ASSERT_TRUE(deliver(session, "hello_v1", 1000) ==
                    fcp::Session::Reply::Info);
-  TEST_ASSERT_TRUE(session.connected());
+  TEST_ASSERT_TRUE(session.isConnected());
 }
 
 void test_session_hello_wrong_length_ignored() {
@@ -295,14 +321,14 @@ void test_session_hello_wrong_length_ignored() {
   const uint8_t payload[2] = {1, 0};
   TEST_ASSERT_TRUE(session.handleFrame(fcp::HELLO, payload, 2, 1000) ==
                    fcp::Session::Reply::None);
-  TEST_ASSERT_FALSE(session.connected());
+  TEST_ASSERT_FALSE(session.isConnected());
 }
 
 void test_session_set_streams_without_hello_ignored() {
   fcp::Session session;
   sendSetStreams(session, 100, 50, 1000);
-  TEST_ASSERT_EQUAL_UINT16(0, session.imuHz());
-  TEST_ASSERT_EQUAL_UINT16(0, session.rcHz());
+  TEST_ASSERT_EQUAL_UINT16(0, session.getImuHz());
+  TEST_ASSERT_EQUAL_UINT16(0, session.getRcHz());
 }
 
 void test_session_set_streams_after_hello() {
@@ -310,16 +336,16 @@ void test_session_set_streams_after_hello() {
   deliver(session, "hello_v1", 1000);
   TEST_ASSERT_TRUE(deliver(session, "set_streams_100_50", 2000) ==
                    fcp::Session::Reply::None);
-  TEST_ASSERT_EQUAL_UINT16(100, session.imuHz());
-  TEST_ASSERT_EQUAL_UINT16(50, session.rcHz());
+  TEST_ASSERT_EQUAL_UINT16(100, session.getImuHz());
+  TEST_ASSERT_EQUAL_UINT16(50, session.getRcHz());
 }
 
 void test_session_rates_are_clamped() {
   fcp::Session session;
   deliver(session, "hello_v1", 1000);
   sendSetStreams(session, 5000, 400, 2000);
-  TEST_ASSERT_EQUAL_UINT16(fcp::MAX_IMU_HZ, session.imuHz());
-  TEST_ASSERT_EQUAL_UINT16(fcp::MAX_RC_HZ, session.rcHz());
+  TEST_ASSERT_EQUAL_UINT16(fcp::MAX_IMU_HZ, session.getImuHz());
+  TEST_ASSERT_EQUAL_UINT16(fcp::MAX_RC_HZ, session.getRcHz());
 }
 
 void test_session_timeout_disconnects_and_resets_rates() {
@@ -328,12 +354,12 @@ void test_session_timeout_disconnects_and_resets_rates() {
   deliver(session, "set_streams_100_50", 1000000);
 
   session.update(1000000 + fcp::Session::TIMEOUT_US - 1);
-  TEST_ASSERT_TRUE(session.connected());
+  TEST_ASSERT_TRUE(session.isConnected());
 
   session.update(1000000 + fcp::Session::TIMEOUT_US);
-  TEST_ASSERT_FALSE(session.connected());
-  TEST_ASSERT_EQUAL_UINT16(0, session.imuHz());
-  TEST_ASSERT_EQUAL_UINT16(0, session.rcHz());
+  TEST_ASSERT_FALSE(session.isConnected());
+  TEST_ASSERT_EQUAL_UINT16(0, session.getImuHz());
+  TEST_ASSERT_EQUAL_UINT16(0, session.getRcHz());
 }
 
 void test_session_each_hello_extends_timeout() {
@@ -341,16 +367,16 @@ void test_session_each_hello_extends_timeout() {
   deliver(session, "hello_v1", 0);
   deliver(session, "hello_v1", 2000000);
   session.update(4000000); // 4 s dal primo, 2 s dall'ultimo
-  TEST_ASSERT_TRUE(session.connected());
+  TEST_ASSERT_TRUE(session.isConnected());
 }
 
 void test_session_timeout_across_micros_wraparound() {
   fcp::Session session;
   deliver(session, "hello_v1", 0xFFFFFF00u);
   session.update(1000000); // ~1 s dopo, oltre lo zero
-  TEST_ASSERT_TRUE(session.connected());
+  TEST_ASSERT_TRUE(session.isConnected());
   session.update(0xFFFFFF00u + fcp::Session::TIMEOUT_US);
-  TEST_ASSERT_FALSE(session.connected());
+  TEST_ASSERT_FALSE(session.isConnected());
 }
 
 void test_session_ignores_unknown_and_outgoing_types() {
@@ -359,7 +385,7 @@ void test_session_ignores_unknown_and_outgoing_types() {
                    fcp::Session::Reply::None);
   TEST_ASSERT_TRUE(deliver(session, "status", 1000) ==
                    fcp::Session::Reply::None);
-  TEST_ASSERT_FALSE(session.connected());
+  TEST_ASSERT_FALSE(session.isConnected());
 }
 
 void test_session_set_alignment_without_hello_ignored() {
@@ -389,12 +415,40 @@ void test_session_set_alignment_out_of_range_ignored() {
   TEST_ASSERT_FALSE(session.takeAlignment(alignment));
 }
 
+void test_session_set_deadband_without_hello_ignored() {
+  fcp::Session session;
+  deliver(session, "set_deadband_5_10", 1000);
+  fcp::DeadbandMsg msg{0, 0};
+  TEST_ASSERT_FALSE(session.takeDeadband(msg));
+}
+
+void test_session_set_deadband_is_taken_once() {
+  fcp::Session session;
+  deliver(session, "hello_v1", 1000);
+  deliver(session, "set_deadband_5_10", 2000);
+
+  fcp::DeadbandMsg msg{0, 0};
+  TEST_ASSERT_TRUE(session.takeDeadband(msg));
+  TEST_ASSERT_EQUAL_UINT8(5, msg.deadband);
+  TEST_ASSERT_EQUAL_UINT8(10, msg.yawDeadband);
+  TEST_ASSERT_FALSE(session.takeDeadband(msg));
+}
+
+void test_session_set_deadband_out_of_range_ignored() {
+  fcp::Session session;
+  deliver(session, "hello_v1", 1000);
+  deliver(session, "set_deadband_101", 2000);
+  fcp::DeadbandMsg msg{0, 0};
+  TEST_ASSERT_FALSE(session.takeDeadband(msg));
+}
+
 static int runTests() {
   UNITY_BEGIN();
   RUN_TEST(test_crc8_standard_vector);
   RUN_TEST(test_encode_hello);
   RUN_TEST(test_encode_set_streams);
   RUN_TEST(test_encode_set_alignment);
+  RUN_TEST(test_encode_set_deadband);
   RUN_TEST(test_encode_config);
   RUN_TEST(test_encode_info);
   RUN_TEST(test_encode_imu);
@@ -413,6 +467,7 @@ static int runTests() {
   RUN_TEST(test_decode_hello);
   RUN_TEST(test_decode_set_streams);
   RUN_TEST(test_decode_set_alignment);
+  RUN_TEST(test_decode_set_deadband);
   RUN_TEST(test_decode_wrong_length);
   RUN_TEST(test_session_starts_disconnected);
   RUN_TEST(test_session_hello_connects_and_replies_info);
@@ -427,6 +482,9 @@ static int runTests() {
   RUN_TEST(test_session_set_alignment_without_hello_ignored);
   RUN_TEST(test_session_set_alignment_is_taken_once);
   RUN_TEST(test_session_set_alignment_out_of_range_ignored);
+  RUN_TEST(test_session_set_deadband_without_hello_ignored);
+  RUN_TEST(test_session_set_deadband_is_taken_once);
+  RUN_TEST(test_session_set_deadband_out_of_range_ignored);
   return UNITY_END();
 }
 

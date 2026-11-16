@@ -2,7 +2,7 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
-from app.protocol.messages import ALIGNMENT_COUNT, MAX_IMU_HZ, MAX_RC_HZ
+from app.protocol.messages import ALIGNMENT_COUNT, MAX_DEADBAND, MAX_IMU_HZ, MAX_RC_HZ
 
 
 class FirmwareRead(BaseModel):
@@ -44,3 +44,16 @@ class AlignmentWrite(BaseModel):
 
 class AlignmentRead(BaseModel):
     alignment: int | None  # None: il drone non l'ha ancora detto
+
+
+class DeadbandWrite(BaseModel):
+    """Deadband degli stick: deadband per roll e pitch, yaw_deadband per lo yaw."""
+
+    deadband: int = Field(ge=0, le=MAX_DEADBAND)
+    yaw_deadband: int = Field(ge=0, le=MAX_DEADBAND)
+
+
+class DeadbandRead(BaseModel):
+    # None: il drone non l'ha ancora detto
+    deadband: int | None
+    yaw_deadband: int | None

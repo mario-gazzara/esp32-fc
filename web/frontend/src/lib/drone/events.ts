@@ -55,11 +55,13 @@ export const logEventSchema = z.object({
   source: z.enum(["frame", "text"]),
 });
 
-// Come è montata l'IMU (0-7, vedi features/alignment). Il drone lo manda a ogni
-// connessione, circa una volta al secondo e dopo ogni modifica.
+// Le impostazioni salvate nel drone. Il drone le manda a ogni connessione,
+// circa una volta al secondo e dopo ogni modifica.
 export const configEventSchema = z.object({
   type: z.literal("config"),
-  alignment: z.number().int().min(0).max(7),
+  alignment: z.number().int().min(0).max(7), // vedi features/alignment
+  deadband: z.number().int().min(0).max(100), // roll e pitch, vedi features/deadband
+  yaw_deadband: z.number().int().min(0).max(100),
 });
 
 export const droneEventSchema = z.discriminatedUnion("type", [

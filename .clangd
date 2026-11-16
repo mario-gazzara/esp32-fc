@@ -39,21 +39,9 @@ If:
   PathMatch: .*test_host/.*
 CompileFlags:
   Add:
-    - -Ilib/crsf_parser/src
-    - -Ilib/mpu6500_math/src
-    - -Ilib/interval/src
-    - -Ilib/fc_protocol/src
+    - -Ilib/fc_core/src
     - -Itest/common
     - -Itest_host/third_party
----
-# lib/i2c_scanner non è incluso da nessun file in src/ (si usa solo per debug),
-# quindi PlatformIO non lo compila e non è nel compile_commands.json: clangd
-# prende i flag da un altro file di lib/, che non ha il percorso di Wire.
-If:
-  PathMatch: lib/i2c_scanner/.*
-CompileFlags:
-  Add:
-    - -I/Users/mariogazzara/.platformio/packages/framework-arduinoespressif32/libraries/Wire/src
 ---
 # Test Unity in test/: PlatformIO li compila solo con `pio test`, quindi non
 # sono nel compile_commands.json e clangd non trova le librerie né unity.h.
@@ -61,8 +49,5 @@ If:
   PathMatch: test/test_.*
 CompileFlags:
   Add:
-    - -Ilib/crsf_parser/src
-    - -Ilib/mpu6500_math/src
-    - -Ilib/interval/src
-    - -Ilib/fc_protocol/src
+    - -Ilib/fc_core/src
     - -I.pio/libdeps/native/Unity/src

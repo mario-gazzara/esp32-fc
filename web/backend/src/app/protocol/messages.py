@@ -21,6 +21,9 @@ MAX_RC_HZ = 100
 # Allineamenti dell'IMU possibili (0-7), vedi Config.
 ALIGNMENT_COUNT = 8
 
+# Deadband massima degli stick (0-100), vedi Config.
+MAX_DEADBAND = 100
+
 
 class MessageType(IntEnum):
     """Il bit alto dice la direzione: 0x0_ dal PC al drone, 0x8_ dal drone al PC."""
@@ -28,6 +31,7 @@ class MessageType(IntEnum):
     HELLO = 0x01
     SET_STREAMS = 0x02
     SET_ALIGNMENT = 0x03
+    SET_DEADBAND = 0x04
     INFO = 0x81
     IMU = 0x82
     RC = 0x83
@@ -87,9 +91,14 @@ class Config:
     alignment, 0-7, dice come è montato il chip dell'IMU: i bit 0-1 dove punta
     la sua freccia X rispetto al muso (0 avanti, 1 destra, 2 dietro, 3 sinistra),
     il bit 2 se è capovolto.
+
+    deadband (roll e pitch) e yaw_deadband, 0-100: di quanto si può muovere lo
+    stick attorno al centro senza che il drone reagisca.
     """
 
     alignment: int
+    deadband: int
+    yaw_deadband: int
 
 
 @dataclass(frozen=True, slots=True)
@@ -117,6 +126,8 @@ _RC = struct.Struct(f"<I{CHANNELS}HH")
 _STATUS = struct.Struct("<HHHI")
 _SET_STREAMS = struct.Struct("<HH")
 _BATTERY = struct.Struct("<HH")
+_CONFIG = struct.Struct("<BBB")
+_SET_DEADBAND = struct.Struct("<BB")
 
 
 def decode(frame: Frame) -> Message | None:
@@ -145,8 +156,8 @@ def decode(frame: Frame) -> Message | None:
         case MessageType.LOG if len(payload) >= 1 and payload[0] in LogLevel:
             return Log(LogLevel(payload[0]), _text(payload[1:]))
 
-        case MessageType.CONFIG if len(payload) == 1 and payload[0] < ALIGNMENT_COUNT:
-            return Config(payload[0])
+        case MessageType.CONFIG if len(payload) == _CONFIG.size and _valid_config(payload):
+            return Config(*_CONFIG.unpack(payload))
 
         case MessageType.BATTERY if len(payload) == _BATTERY.size:
             return Battery(*_BATTERY.unpack(payload))
@@ -167,6 +178,11 @@ def encode_set_streams(imu_hz: int, rc_hz: int) -> bytes:
 def encode_set_alignment(alignment: int) -> bytes:
     """Come è montata l'IMU (0-7): il drone la usa subito e la salva in flash."""
     return encode_frame(MessageType.SET_ALIGNMENT, bytes([alignment]))
+
+
+def encode_set_deadband(deadband: int, yaw_deadband: int) -> bytes:
+    """Deadband degli stick (0-100): il drone la usa subito e la salva in flash."""
+    return encode_frame(MessageType.SET_DEADBAND, _SET_DEADBAND.pack(deadband, yaw_deadband))
 
 
 def encode_info(version: int, firmware: str) -> bytes:
@@ -202,7 +218,8 @@ def encode_log(message: Log) -> bytes:
 
 def encode_config(message: Config) -> bytes:
     """Frame del drone: serve ai test e a simulare il drone senza scheda."""
-    return encode_frame(MessageType.CONFIG, bytes([message.alignment]))
+    payload = _CONFIG.pack(message.alignment, message.deadband, message.yaw_deadband)
+    return encode_frame(MessageType.CONFIG, payload)
 
 
 def encode_battery(message: Battery) -> bytes:
@@ -213,6 +230,11 @@ def encode_battery(message: Battery) -> bytes:
 def _text(data: bytes) -> str:
     # Un byte rovinato non deve far perdere tutto il messaggio.
     return data.decode("utf-8", errors="replace")
+
+
+def _valid_config(payload: bytes) -> bool:
+    alignment, deadband, yaw_deadband = payload
+    return alignment < ALIGNMENT_COUNT and deadband <= MAX_DEADBAND and yaw_deadband <= MAX_DEADBAND
 
 
 def _utf8(text: str, max_bytes: int) -> bytes:

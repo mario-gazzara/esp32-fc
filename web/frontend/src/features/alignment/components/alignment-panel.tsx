@@ -73,7 +73,7 @@ export function AlignmentPanel({ className }: { className?: string }) {
 
       // Non aspettiamo il prossimo messaggio del drone per mostrarlo.
       if (saved.alignment !== null) {
-        droneStore.dispatch({ type: "config", alignment: saved.alignment });
+        droneStore.applyConfig({ alignment: saved.alignment });
       }
       setDraft(null);
       setSave({ kind: "saved" });

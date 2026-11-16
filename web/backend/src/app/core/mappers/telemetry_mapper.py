@@ -54,8 +54,8 @@ def to_telemetry_event(event: LinkEvent) -> TelemetryEvent | None:
         case TextLine(text):
             return LogEvent(level="info", text=text, source="text")
 
-        case Config(alignment):
-            return ConfigEvent(alignment=alignment)
+        case Config(alignment, deadband, yaw_deadband):
+            return ConfigEvent(alignment=alignment, deadband=deadband, yaw_deadband=yaw_deadband)
 
         case Info():
             return None

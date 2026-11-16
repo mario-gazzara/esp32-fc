@@ -19,6 +19,7 @@ from app.protocol.messages import (
     decode,
     encode_hello,
     encode_set_alignment,
+    encode_set_deadband,
     encode_set_streams,
 )
 
@@ -51,6 +52,14 @@ class Streams:
 
     imu_hz: int = 0
     rc_hz: int = 0
+
+
+@dataclass(frozen=True, slots=True)
+class Deadband:
+    """Deadband degli stick, 0-100: roll e pitch insieme, yaw a parte."""
+
+    deadband: int
+    yaw_deadband: int
 
 
 type LinkEvent = LinkState | Message | TextLine
@@ -151,6 +160,14 @@ class LinkService:
 
         self._send(encode_set_alignment(alignment))
         return alignment
+
+    async def set_deadband(self, deadband: Deadband) -> Deadband:
+        """Manda la nuova deadband degli stick; il drone conferma con CONFIG."""
+        if self._state.mode is not LinkMode.BINARY:
+            raise LinkError("Il drone non è collegato in modalità binaria")
+
+        self._send(encode_set_deadband(deadband.deadband, deadband.yaw_deadband))
+        return deadband
 
     @contextlib.asynccontextmanager
     async def subscribe(self) -> AsyncGenerator[asyncio.Queue[LinkEvent]]:

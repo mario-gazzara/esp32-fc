@@ -68,7 +68,7 @@ TEST_SUITE("accelToG") {
   TEST_CASE("2048 conteggi = 1 g") {
     RawSample raw = {};
     raw.accel = {2048, -2048, 0};
-    Vec3 a = accelToG(raw);
+    Vec3 a = convertAccelToG(raw);
     CHECK(a.x == doctest::Approx(1.0));
     CHECK(a.y == doctest::Approx(-1.0));
     CHECK(a.z == doctest::Approx(0.0));
@@ -77,7 +77,7 @@ TEST_SUITE("accelToG") {
   TEST_CASE("fondo scala = 16 g") {
     RawSample raw = {};
     raw.accel = {32767, -32768, 0};
-    Vec3 a = accelToG(raw);
+    Vec3 a = convertAccelToG(raw);
     CHECK(a.x == doctest::Approx(15.9995));
     CHECK(a.y == doctest::Approx(-16.0));
   }
@@ -85,14 +85,14 @@ TEST_SUITE("accelToG") {
 
 TEST_SUITE("gyroToDps") {
   TEST_CASE("164 conteggi = 10 °/s") {
-    Vec3 g = gyroToDps(rawWithGyro(164, -328, 0), {0, 0, 0});
+    Vec3 g = convertGyroToDps(rawWithGyro(164, -328, 0), {0, 0, 0});
     CHECK(g.x == doctest::Approx(10.0));
     CHECK(g.y == doctest::Approx(-20.0));
     CHECK(g.z == doctest::Approx(0.0));
   }
 
   TEST_CASE("toglie l'offset") {
-    Vec3 g = gyroToDps(rawWithGyro(164, 164, 164), {1.0f, -1.0f, 10.0f});
+    Vec3 g = convertGyroToDps(rawWithGyro(164, 164, 164), {1.0f, -1.0f, 10.0f});
     CHECK(g.x == doctest::Approx(9.0));
     CHECK(g.y == doctest::Approx(11.0));
     CHECK(g.z == doctest::Approx(0.0));
@@ -102,8 +102,8 @@ TEST_SUITE("gyroToDps") {
 TEST_SUITE("GyroCalibration") {
   TEST_CASE("senza letture l'offset è 0") {
     GyroCalibration cal;
-    Vec3 off = cal.offsetDps(); // niente divisione per zero
-    CHECK(cal.count() == 0);
+    Vec3 off = cal.computeOffsetDps(); // niente divisione per zero
+    CHECK(cal.getCount() == 0);
     CHECK(off.x == doctest::Approx(0.0));
     CHECK(off.y == doctest::Approx(0.0));
     CHECK(off.z == doctest::Approx(0.0));
@@ -114,8 +114,8 @@ TEST_SUITE("GyroCalibration") {
     cal.add(rawWithGyro(10, -10, 0));
     cal.add(rawWithGyro(20, -20, 0));
     cal.add(rawWithGyro(30, -30, 3));
-    Vec3 off = cal.offsetDps();
-    CHECK(cal.count() == 3);
+    Vec3 off = cal.computeOffsetDps();
+    CHECK(cal.getCount() == 3);
     CHECK(off.x == doctest::Approx(20.0 / 16.4));
     CHECK(off.y == doctest::Approx(-20.0 / 16.4));
     CHECK(off.z == doctest::Approx(1.0 / 16.4));
@@ -125,7 +125,7 @@ TEST_SUITE("GyroCalibration") {
     GyroCalibration cal;
     for (int i = 0; i < 1000; i++)
       cal.add(rawWithGyro(32767, -32768, 0));
-    Vec3 off = cal.offsetDps();
+    Vec3 off = cal.computeOffsetDps();
     CHECK(off.x == doctest::Approx(32767.0 / 16.4));
     CHECK(off.y == doctest::Approx(-32768.0 / 16.4));
   }
@@ -135,7 +135,7 @@ TEST_SUITE("GyroCalibration") {
     GyroCalibration cal;
     for (int i = 0; i < 1000; i++)
       cal.add(still);
-    Vec3 g = gyroToDps(still, cal.offsetDps());
+    Vec3 g = convertGyroToDps(still, cal.computeOffsetDps());
     CHECK(g.x == doctest::Approx(0.0));
     CHECK(g.y == doctest::Approx(0.0));
     CHECK(g.z == doctest::Approx(0.0));
@@ -148,14 +148,14 @@ TEST_SUITE("toBody") {
       {Axis::Y, -1}, {Axis::X, -1}, {Axis::Z, -1}};
 
   TEST_CASE("segue l'allineamento della scheda") {
-    Vec3 body = toBody({1, 2, 3}, ALIGNMENT);
+    Vec3 body = convertToBody({1, 2, 3}, ALIGNMENT);
     CHECK(body.x == doctest::Approx(-2.0));
     CHECK(body.y == doctest::Approx(-1.0));
     CHECK(body.z == doctest::Approx(-3.0));
   }
 
   TEST_CASE("in piano e fermo: -1 g verso il basso") {
-    Vec3 body = toBody({0, 0, 1}, ALIGNMENT);
+    Vec3 body = convertToBody({0, 0, 1}, ALIGNMENT);
     CHECK(body.x == doctest::Approx(0.0));
     CHECK(body.y == doctest::Approx(0.0));
     CHECK(body.z == doctest::Approx(-1.0));
@@ -164,7 +164,7 @@ TEST_SUITE("toBody") {
   TEST_CASE("l'allineamento identità non cambia niente") {
     const BoardAlignment identity = {
         {Axis::X, 1}, {Axis::Y, 1}, {Axis::Z, 1}};
-    Vec3 body = toBody({1, 2, 3}, identity);
+    Vec3 body = convertToBody({1, 2, 3}, identity);
     CHECK(body.x == doctest::Approx(1.0));
     CHECK(body.y == doctest::Approx(2.0));
     CHECK(body.z == doctest::Approx(3.0));
@@ -175,7 +175,7 @@ namespace {
 
 // Il chip visto dal drone: che direzione (in FRD) prende un suo asse.
 Vec3 chipAxisInBody(uint8_t code, const Vec3 &chipAxis) {
-  return toBody(chipAxis, boardAlignmentFromCode(code));
+  return convertToBody(chipAxis, getBoardAlignment(code));
 }
 
 float determinant(uint8_t code) {
@@ -190,7 +190,7 @@ float determinant(uint8_t code) {
 
 TEST_SUITE("boardAlignmentFromCode") {
   TEST_CASE("3 è il montaggio della breadboard") {
-    BoardAlignment a = boardAlignmentFromCode(3);
+    BoardAlignment a = getBoardAlignment(3);
     CHECK((a.forward.from == Axis::Y && a.forward.sign == -1));
     CHECK((a.right.from == Axis::X && a.right.sign == -1));
     CHECK((a.down.from == Axis::Z && a.down.sign == -1));

@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import { Chip } from "@/components/ui/chip";
 import { PageTitle } from "@/components/ui/panel";
 import { LinkGate } from "@/features/connection/components/link-gate";
+import { DeadbandPanel } from "@/features/deadband/components/deadband-panel";
 import {
   ChannelsPanel,
   FramePanel,
@@ -13,7 +14,7 @@ export const metadata: Metadata = {
   title: "Ricevente · AlphaFlight Configurator",
 };
 
-/** La radio vista dal drone: stick, frame e tutti i 16 canali. */
+/** La radio vista dal drone: stick, frame, zona morta e tutti i 16 canali. */
 export default function ReceiverPage() {
   return (
     <>
@@ -29,6 +30,7 @@ export default function ReceiverPage() {
           <div className="flex min-h-0 flex-col gap-4 overflow-y-auto">
             <SticksPanel />
             <FramePanel />
+            <DeadbandPanel className="flex-none" />
           </div>
           <ChannelsPanel />
         </div>

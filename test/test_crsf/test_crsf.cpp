@@ -15,20 +15,20 @@ void tearDown() {}
 // ---------- crc8 ----------
 
 void test_crc8_empty_is_zero() {
-  TEST_ASSERT_EQUAL_HEX8(0x00, crsf::crc8(nullptr, 0));
+  TEST_ASSERT_EQUAL_HEX8(0x00, crsf::computeCrc8(nullptr, 0));
 }
 
 void test_crc8_dvb_s2_check_value() {
   // CRC-8/DVB-S2 (poly 0xD5, init 0): il vettore standard "123456789" dà 0xBC.
   const uint8_t msg[] = {'1', '2', '3', '4', '5', '6', '7', '8', '9'};
-  TEST_ASSERT_EQUAL_HEX8(0xBC, crsf::crc8(msg, sizeof(msg)));
+  TEST_ASSERT_EQUAL_HEX8(0xBC, crsf::computeCrc8(msg, sizeof(msg)));
 }
 
 void test_crc8_detects_single_bit_flip() {
   uint8_t msg[] = {0x16, 0xE0, 0x03, 0x1F, 0x58};
-  uint8_t before = crsf::crc8(msg, sizeof(msg));
+  uint8_t before = crsf::computeCrc8(msg, sizeof(msg));
   msg[2] ^= 0x01;
-  TEST_ASSERT_NOT_EQUAL(before, crsf::crc8(msg, sizeof(msg)));
+  TEST_ASSERT_NOT_EQUAL(before, crsf::computeCrc8(msg, sizeof(msg)));
 }
 
 // ---------- readChannel ----------
@@ -76,7 +76,7 @@ void test_parser_decodes_valid_rc_frame() {
   TEST_ASSERT_TRUE(p.feed(frame[n - 1]));
 
   for (int i = 0; i < CHANNELS; i++)
-    TEST_ASSERT_EQUAL_UINT16(ch[i], p.channel(i));
+    TEST_ASSERT_EQUAL_UINT16(ch[i], p.getChannel(i));
 }
 
 void test_parser_rejects_bad_crc_and_keeps_old_channels() {
@@ -95,7 +95,7 @@ void test_parser_rejects_bad_crc_and_keeps_old_channels() {
   TEST_ASSERT_EQUAL(0, feedAll(p, frame, RC_FRAME_LEN));
 
   for (int i = 0; i < CHANNELS; i++)
-    TEST_ASSERT_EQUAL_UINT16(good[i], p.channel(i));
+    TEST_ASSERT_EQUAL_UINT16(good[i], p.getChannel(i));
 }
 
 void test_parser_ignores_non_rc_frame_types() {
@@ -114,7 +114,7 @@ void test_parser_skips_garbage_before_sync() {
   buildRcFrame(ch, buf + 8);
   CrsfParser p;
   TEST_ASSERT_EQUAL(1, feedAll(p, buf, sizeof(buf)));
-  TEST_ASSERT_EQUAL_UINT16(ch[5], p.channel(5));
+  TEST_ASSERT_EQUAL_UINT16(ch[5], p.getChannel(5));
 }
 
 void test_parser_rejects_invalid_lengths_then_recovers() {
@@ -129,7 +129,7 @@ void test_parser_rejects_invalid_lengths_then_recovers() {
     TEST_ASSERT_FALSE(p.feed(SYNC));
     TEST_ASSERT_FALSE(p.feed(len)); // torna in WAIT_SYNC
     TEST_ASSERT_EQUAL(1, feedAll(p, frame, RC_FRAME_LEN));
-    TEST_ASSERT_EQUAL_UINT16(ch[0], p.channel(0));
+    TEST_ASSERT_EQUAL_UINT16(ch[0], p.getChannel(0));
   }
 }
 
@@ -146,7 +146,7 @@ void test_parser_decodes_consecutive_frames() {
   CrsfParser p;
   TEST_ASSERT_EQUAL(2, feedAll(p, stream, sizeof(stream)));
   for (int i = 0; i < CHANNELS; i++)
-    TEST_ASSERT_EQUAL_UINT16(CH_MID, p.channel(i));
+    TEST_ASSERT_EQUAL_UINT16(CH_MID, p.getChannel(i));
 }
 
 void test_parser_resyncs_after_truncated_frame() {
@@ -163,13 +163,13 @@ void test_parser_resyncs_after_truncated_frame() {
   feedAll(p, frame, RC_FRAME_LEN);
   TEST_ASSERT_EQUAL(1, feedAll(p, frame, RC_FRAME_LEN));
   for (int i = 0; i < CHANNELS; i++)
-    TEST_ASSERT_EQUAL_UINT16(ch[i], p.channel(i));
+    TEST_ASSERT_EQUAL_UINT16(ch[i], p.getChannel(i));
 }
 
 void test_parser_channels_default_to_zero() {
   CrsfParser p;
   for (int i = 0; i < CHANNELS; i++)
-    TEST_ASSERT_EQUAL_UINT16(0, p.channel(i));
+    TEST_ASSERT_EQUAL_UINT16(0, p.getChannel(i));
 }
 
 // ---------- runner ----------

@@ -28,10 +28,19 @@ export type DroneSnapshot = {
   battery: BatteryEvent | null;
   /** Come è montata l'IMU (0-7): null finché il drone non lo dice. */
   alignment: number | null;
+  /** Zona morta degli stick (0-100, unità CRSF): null finché il drone non lo dice. */
+  deadband: number | null;
+  yawDeadband: number | null;
   /** Le frequenze scelte nel backend: null finché non le abbiamo lette. */
   streams: Streams | null;
   logs: readonly LogEntry[];
 };
+
+/** Le impostazioni salvate nel drone, come stanno nello snapshot. */
+export type DroneConfig = Pick<
+  DroneSnapshot,
+  "alignment" | "deadband" | "yawDeadband"
+>;
 
 type Schedule = (flush: () => void) => void;
 
@@ -52,6 +61,8 @@ const NO_TELEMETRY = {
   status: null,
   battery: null,
   alignment: null,
+  deadband: null,
+  yawDeadband: null,
 } satisfies Partial<DroneSnapshot>;
 
 export const INITIAL_SNAPSHOT: DroneSnapshot = {
@@ -144,7 +155,11 @@ export class DroneStore {
         break;
 
       case "config":
-        this.update({ alignment: event.alignment });
+        this.applyConfig({
+          alignment: event.alignment,
+          deadband: event.deadband,
+          yawDeadband: event.yaw_deadband,
+        });
         break;
     }
   }
@@ -157,6 +172,11 @@ export class DroneStore {
 
     // Senza backend non sappiamo com'è messo il drone: lo diamo per chiuso.
     this.update({ socket, link: CLOSED_LINK, ...NO_TELEMETRY, streams: null });
+  }
+
+  /** Anche solo una parte: dopo un salvataggio, senza aspettare il drone. */
+  applyConfig(config: Partial<DroneConfig>): void {
+    this.update(config);
   }
 
   setStreams(streams: Streams | null): void {

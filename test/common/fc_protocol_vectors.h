@@ -36,8 +36,12 @@ constexpr Vector VECTORS[] = {
   {"set_alignment_3", "FE 01 03 03 34"},
   // SET_ALIGNMENT con un valore fuori scala (8): il drone lo deve ignorare
   {"set_alignment_8", "FE 01 03 08 B7"},
-  // CONFIG: allineamento 3
-  {"config_alignment_3", "FE 01 86 03 B8"},
+  // SET_DEADBAND: deadband 5, yaw_deadband 10
+  {"set_deadband_5_10", "FE 02 04 05 0A 88"},
+  // SET_DEADBAND con deadband fuori scala (101): il drone lo deve ignorare
+  {"set_deadband_101", "FE 02 04 65 00 D4"},
+  // CONFIG: allineamento 3, deadband 5, yaw_deadband 10
+  {"config_3_5_10", "FE 03 86 03 05 0A 3E"},
   // BATTERY: batteria 24350 mV, pin dell'ADC 2213 mV
   {"battery", "FE 04 87 1E 5F A5 08 E1"},
   // Tipo 0x7F, che non esiste, senza payload: il parser lo deve accettare

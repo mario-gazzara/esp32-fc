@@ -21,6 +21,7 @@ from app.protocol.messages import (
     encode_info,
     encode_log,
     encode_set_alignment,
+    encode_set_deadband,
 )
 from app.settings import Settings
 from tests.conftest import TEST_BAUDRATE
@@ -157,9 +158,56 @@ def test_alignment_goes_to_the_drone_and_comes_back_as_config(client: TestClient
         assert response.json() == {"alignment": 3}
         assert encode_set_alignment(3) in _wait_received(drone, encode_set_alignment(3))
 
-        drone.send(encode_config(Config(3)))
-        assert receive_until(ws, "config") == {"type": "config", "alignment": 3}
+        drone.send(encode_config(Config(3, 0, 0)))
+        assert receive_until(ws, "config") == {
+            "type": "config",
+            "alignment": 3,
+            "deadband": 0,
+            "yaw_deadband": 0,
+        }
         assert client.get("/api/link/alignment").json() == {"alignment": 3}
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        {"deadband": 101, "yaw_deadband": 10},
+        {"deadband": 5, "yaw_deadband": 101},
+        {"deadband": -1, "yaw_deadband": 10},
+        {"deadband": 5},
+    ],
+)
+def test_deadband_out_of_range_is_refused(client: TestClient, body: dict[str, int]):
+    assert client.put("/api/link/deadband", json=body).status_code == 422
+
+
+def test_deadband_without_a_drone_is_a_conflict(client: TestClient):
+    assert client.get("/api/link/deadband").json() == {"deadband": None, "yaw_deadband": None}
+
+    response = client.put("/api/link/deadband", json={"deadband": 5, "yaw_deadband": 10})
+
+    assert response.status_code == 409
+    assert response.json()["error"]["code"] == "link_error"
+
+
+def test_deadband_goes_to_the_drone_and_comes_back_as_config(client: TestClient, drone: FakeDrone):
+    with client.websocket_connect("/api/ws") as ws:
+        client.post("/api/link", json={"port": drone.port})
+        drone.send(encode_info(1, "esp32-fc"))
+        receive_until(ws, "link", mode="binary")
+
+        response = client.put("/api/link/deadband", json={"deadband": 5, "yaw_deadband": 10})
+        assert response.json() == {"deadband": 5, "yaw_deadband": 10}
+        assert encode_set_deadband(5, 10) in _wait_received(drone, encode_set_deadband(5, 10))
+
+        drone.send(encode_config(Config(3, 5, 10)))
+        assert receive_until(ws, "config") == {
+            "type": "config",
+            "alignment": 3,
+            "deadband": 5,
+            "yaw_deadband": 10,
+        }
+        assert client.get("/api/link/deadband").json() == {"deadband": 5, "yaw_deadband": 10}
 
 
 def _wait_received(drone: FakeDrone, data: bytes, timeout: float = 1.0) -> bytes:

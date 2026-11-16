@@ -1,0 +1,12 @@
+{
+  "name": "fc_core",
+  "version": "0.1.0",
+  "description": "Codice C++ puro del flight controller (CRSF, protocollo verso il PC, conti dell'IMU, timer): niente Arduino, così i test girano anche sul Mac.",
+  "keywords": ["crsf", "protocol", "imu"],
+  "license": "MIT",
+  "frameworks": "*",
+  "platforms": "*",
+  "build": {
+    "srcDir": "src"
+  }
+}

@@ -1,5 +1,11 @@
-from app.core.schemas.link_schema import AlignmentRead, FirmwareRead, LinkRead, StreamsRead
-from app.core.services.link_service import LinkState, Streams
+from app.core.schemas.link_schema import (
+    AlignmentRead,
+    DeadbandRead,
+    FirmwareRead,
+    LinkRead,
+    StreamsRead,
+)
+from app.core.services.link_service import Deadband, LinkState, Streams
 from app.protocol.messages import Config
 
 
@@ -18,3 +24,11 @@ def to_streams_read(streams: Streams) -> StreamsRead:
 
 def to_alignment_read(config: Config | None) -> AlignmentRead:
     return AlignmentRead(alignment=None if config is None else config.alignment)
+
+
+def to_deadband_read(deadband: Config | Deadband | None) -> DeadbandRead:
+    """Dal CONFIG del drone (GET) o dai valori appena mandati (PUT)."""
+    if deadband is None:
+        return DeadbandRead(deadband=None, yaw_deadband=None)
+
+    return DeadbandRead(deadband=deadband.deadband, yaw_deadband=deadband.yaw_deadband)

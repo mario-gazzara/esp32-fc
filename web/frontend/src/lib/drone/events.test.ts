@@ -26,6 +26,24 @@ describe("droneEventSchema", () => {
     ).toBe(false);
   });
 
+  it.each(["deadband", "yaw_deadband"])(
+    "rifiuta %s fuori da 0-100",
+    (field) => {
+      expect(
+        droneEventSchema.safeParse({ ...CONFIG, [field]: 101 }).success
+      ).toBe(false);
+      expect(
+        droneEventSchema.safeParse({ ...CONFIG, [field]: -1 }).success
+      ).toBe(false);
+    }
+  );
+
+  it("rifiuta un config senza la zona morta", () => {
+    expect(
+      droneEventSchema.safeParse({ type: "config", alignment: 3 }).success
+    ).toBe(false);
+  });
+
   it("rifiuta un campo del tipo sbagliato", () => {
     expect(droneEventSchema.safeParse({ ...IMU, time_us: "42" }).success).toBe(
       false

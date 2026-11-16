@@ -71,12 +71,12 @@ void test_decode_ignores_temperature() {
   TEST_ASSERT_EQUAL_INT16(ra.gyro.z, rb.gyro.z);
 }
 
-// ---------- accelToG ----------
+// ---------- convertAccelToG ----------
 
 void test_accel_2048_counts_is_1g() {
   RawSample raw = {};
   raw.accel = {2048, -2048, 0};
-  Vec3 a = accelToG(raw);
+  Vec3 a = convertAccelToG(raw);
   TEST_ASSERT_FLOAT_WITHIN(TOL, 1.0f, a.x);
   TEST_ASSERT_FLOAT_WITHIN(TOL, -1.0f, a.y);
   TEST_ASSERT_FLOAT_WITHIN(TOL, 0.0f, a.z);
@@ -85,22 +85,22 @@ void test_accel_2048_counts_is_1g() {
 void test_accel_full_scale_is_16g() {
   RawSample raw = {};
   raw.accel = {32767, -32768, 0};
-  Vec3 a = accelToG(raw);
+  Vec3 a = convertAccelToG(raw);
   TEST_ASSERT_FLOAT_WITHIN(TOL, 15.9995f, a.x);
   TEST_ASSERT_FLOAT_WITHIN(TOL, -16.0f, a.y);
 }
 
-// ---------- gyroToDps ----------
+// ---------- convertGyroToDps ----------
 
 void test_gyro_164_counts_is_10dps() {
-  Vec3 g = gyroToDps(rawWithGyro(164, -328, 0), {0, 0, 0});
+  Vec3 g = convertGyroToDps(rawWithGyro(164, -328, 0), {0, 0, 0});
   TEST_ASSERT_FLOAT_WITHIN(TOL, 10.0f, g.x);
   TEST_ASSERT_FLOAT_WITHIN(TOL, -20.0f, g.y);
   TEST_ASSERT_FLOAT_WITHIN(TOL, 0.0f, g.z);
 }
 
 void test_gyro_subtracts_offset() {
-  Vec3 g = gyroToDps(rawWithGyro(164, 164, 164), {1.0f, -1.0f, 10.0f});
+  Vec3 g = convertGyroToDps(rawWithGyro(164, 164, 164), {1.0f, -1.0f, 10.0f});
   TEST_ASSERT_FLOAT_WITHIN(TOL, 9.0f, g.x);
   TEST_ASSERT_FLOAT_WITHIN(TOL, 11.0f, g.y);
   TEST_ASSERT_FLOAT_WITHIN(TOL, 0.0f, g.z);
@@ -110,8 +110,8 @@ void test_gyro_subtracts_offset() {
 
 void test_calibration_without_samples_is_zero() {
   GyroCalibration cal;
-  Vec3 off = cal.offsetDps(); // niente divisione per zero
-  TEST_ASSERT_EQUAL_INT(0, cal.count());
+  Vec3 off = cal.computeOffsetDps(); // niente divisione per zero
+  TEST_ASSERT_EQUAL_INT(0, cal.getCount());
   TEST_ASSERT_FLOAT_WITHIN(TOL, 0.0f, off.x);
   TEST_ASSERT_FLOAT_WITHIN(TOL, 0.0f, off.y);
   TEST_ASSERT_FLOAT_WITHIN(TOL, 0.0f, off.z);
@@ -122,8 +122,8 @@ void test_calibration_is_average_in_dps() {
   cal.add(rawWithGyro(10, -10, 0));
   cal.add(rawWithGyro(20, -20, 0));
   cal.add(rawWithGyro(30, -30, 3));
-  Vec3 off = cal.offsetDps();
-  TEST_ASSERT_EQUAL_INT(3, cal.count());
+  Vec3 off = cal.computeOffsetDps();
+  TEST_ASSERT_EQUAL_INT(3, cal.getCount());
   TEST_ASSERT_FLOAT_WITHIN(TOL, 20.0f / 16.4f, off.x);
   TEST_ASSERT_FLOAT_WITHIN(TOL, -20.0f / 16.4f, off.y);
   TEST_ASSERT_FLOAT_WITHIN(TOL, 1.0f / 16.4f, off.z);
@@ -135,7 +135,7 @@ void test_calibration_full_scale_does_not_overflow() {
   GyroCalibration cal;
   for (int i = 0; i < 1000; i++)
     cal.add(rawWithGyro(32767, -32768, 0));
-  Vec3 off = cal.offsetDps();
+  Vec3 off = cal.computeOffsetDps();
   TEST_ASSERT_FLOAT_WITHIN(TOL, 32767.0f / 16.4f, off.x);
   TEST_ASSERT_FLOAT_WITHIN(TOL, -32768.0f / 16.4f, off.y);
 }
@@ -147,13 +147,13 @@ void test_calibrated_gyro_reads_zero_at_rest() {
   GyroCalibration cal;
   for (int i = 0; i < 1000; i++)
     cal.add(still);
-  Vec3 g = gyroToDps(still, cal.offsetDps());
+  Vec3 g = convertGyroToDps(still, cal.computeOffsetDps());
   TEST_ASSERT_FLOAT_WITHIN(TOL, 0.0f, g.x);
   TEST_ASSERT_FLOAT_WITHIN(TOL, 0.0f, g.y);
   TEST_ASSERT_FLOAT_WITHIN(TOL, 0.0f, g.z);
 }
 
-// ---------- toBody ----------
+// ---------- convertToBody ----------
 
 // Il montaggio della breadboard: avanti = -y, destra = -x, giù = -z del chip.
 static const BoardAlignment ALIGNMENT = {
@@ -161,7 +161,7 @@ static const BoardAlignment ALIGNMENT = {
 
 void test_body_follows_board_alignment() {
   // Valori tutti diversi: un asse scambiato o un segno sbagliato si vede.
-  Vec3 body = toBody({1, 2, 3}, ALIGNMENT);
+  Vec3 body = convertToBody({1, 2, 3}, ALIGNMENT);
   TEST_ASSERT_FLOAT_WITHIN(TOL, -2.0f, body.x);
   TEST_ASSERT_FLOAT_WITHIN(TOL, -1.0f, body.y);
   TEST_ASSERT_FLOAT_WITHIN(TOL, -3.0f, body.z);
@@ -169,7 +169,7 @@ void test_body_follows_board_alignment() {
 
 void test_body_flat_at_rest_reads_minus_1g_down() {
   // Chip in piano: il cielo è +z del chip, quindi in FRD (z giù) -1 g.
-  Vec3 body = toBody({0, 0, 1}, ALIGNMENT);
+  Vec3 body = convertToBody({0, 0, 1}, ALIGNMENT);
   TEST_ASSERT_FLOAT_WITHIN(TOL, 0.0f, body.x);
   TEST_ASSERT_FLOAT_WITHIN(TOL, 0.0f, body.y);
   TEST_ASSERT_FLOAT_WITHIN(TOL, -1.0f, body.z);
@@ -178,17 +178,17 @@ void test_body_flat_at_rest_reads_minus_1g_down() {
 void test_body_identity_alignment_changes_nothing() {
   const BoardAlignment identity = {
       {Axis::X, 1}, {Axis::Y, 1}, {Axis::Z, 1}};
-  Vec3 body = toBody({1, 2, 3}, identity);
+  Vec3 body = convertToBody({1, 2, 3}, identity);
   TEST_ASSERT_FLOAT_WITHIN(TOL, 1.0f, body.x);
   TEST_ASSERT_FLOAT_WITHIN(TOL, 2.0f, body.y);
   TEST_ASSERT_FLOAT_WITHIN(TOL, 3.0f, body.z);
 }
 
-// ---------- boardAlignmentFromCode ----------
+// ---------- getBoardAlignment ----------
 
 // Il chip visto dal drone: che direzione (in FRD) prende un suo asse.
 static Vec3 chipAxisInBody(uint8_t code, const Vec3 &chipAxis) {
-  return toBody(chipAxis, boardAlignmentFromCode(code));
+  return convertToBody(chipAxis, getBoardAlignment(code));
 }
 
 static float determinant(uint8_t code) {
@@ -200,7 +200,7 @@ static float determinant(uint8_t code) {
 }
 
 void test_alignment_3_is_the_breadboard() {
-  BoardAlignment a = boardAlignmentFromCode(3);
+  BoardAlignment a = getBoardAlignment(3);
   TEST_ASSERT_TRUE(a.forward.from == Axis::Y && a.forward.sign == -1);
   TEST_ASSERT_TRUE(a.right.from == Axis::X && a.right.sign == -1);
   TEST_ASSERT_TRUE(a.down.from == Axis::Z && a.down.sign == -1);

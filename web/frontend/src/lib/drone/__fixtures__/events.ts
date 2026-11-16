@@ -48,4 +48,6 @@ export const LOG_FRAME = {
 export const CONFIG = {
   type: "config",
   alignment: 3,
+  deadband: 5,
+  yaw_deadband: 8,
 };

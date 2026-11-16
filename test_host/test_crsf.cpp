@@ -11,18 +11,18 @@
 using namespace crsf_test;
 
 TEST_SUITE("crc8") {
-  TEST_CASE("buffer vuoto -> 0") { CHECK(crsf::crc8(nullptr, 0) == 0x00); }
+  TEST_CASE("buffer vuoto -> 0") { CHECK(crsf::computeCrc8(nullptr, 0) == 0x00); }
 
   TEST_CASE("vettore standard CRC-8/DVB-S2: '123456789' -> 0xBC") {
     const uint8_t msg[] = {'1', '2', '3', '4', '5', '6', '7', '8', '9'};
-    CHECK(crsf::crc8(msg, sizeof(msg)) == 0xBC);
+    CHECK(crsf::computeCrc8(msg, sizeof(msg)) == 0xBC);
   }
 
   TEST_CASE("un bit cambiato cambia il crc") {
     uint8_t msg[] = {0x16, 0xE0, 0x03, 0x1F, 0x58};
-    uint8_t before = crsf::crc8(msg, sizeof(msg));
+    uint8_t before = crsf::computeCrc8(msg, sizeof(msg));
     msg[2] ^= 0x01;
-    CHECK(crsf::crc8(msg, sizeof(msg)) != before);
+    CHECK(crsf::computeCrc8(msg, sizeof(msg)) != before);
   }
 }
 
@@ -60,7 +60,7 @@ TEST_SUITE("CrsfParser") {
   TEST_CASE("canali a zero prima di ricevere qualcosa") {
     CrsfParser p;
     for (int i = 0; i < CHANNELS; i++)
-      CHECK(p.channel(i) == 0);
+      CHECK(p.getChannel(i) == 0);
   }
 
   TEST_CASE("frame RC valido: true solo sull'ultimo byte, canali corretti") {
@@ -75,7 +75,7 @@ TEST_SUITE("CrsfParser") {
     REQUIRE(p.feed(frame[n - 1]));
     for (int i = 0; i < CHANNELS; i++) {
       CAPTURE(i);
-      CHECK(p.channel(i) == ch[i]);
+      CHECK(p.getChannel(i) == ch[i]);
     }
   }
 
@@ -94,7 +94,7 @@ TEST_SUITE("CrsfParser") {
     frame[RC_FRAME_LEN - 1] ^= 0xFF;
     CHECK(feedAll(p, frame, RC_FRAME_LEN) == 0);
     for (int i = 0; i < CHANNELS; i++)
-      CHECK(p.channel(i) == good[i]);
+      CHECK(p.getChannel(i) == good[i]);
   }
 
   TEST_CASE("frame di tipo diverso da RC (link statistics) ignorato") {
@@ -112,7 +112,7 @@ TEST_SUITE("CrsfParser") {
     buildRcFrame(ch, buf + 8);
     CrsfParser p;
     CHECK(feedAll(p, buf, sizeof(buf)) == 1);
-    CHECK(p.channel(5) == ch[5]);
+    CHECK(p.getChannel(5) == ch[5]);
   }
 
   TEST_CASE("lunghezze non valide rimandano in WAIT_SYNC") {
@@ -127,7 +127,7 @@ TEST_SUITE("CrsfParser") {
       CHECK_FALSE(p.feed(SYNC));
       CHECK_FALSE(p.feed(len));
       CHECK(feedAll(p, frame, RC_FRAME_LEN) == 1);
-      CHECK(p.channel(0) == ch[0]);
+      CHECK(p.getChannel(0) == ch[0]);
     }
   }
 
@@ -144,7 +144,7 @@ TEST_SUITE("CrsfParser") {
     CrsfParser p;
     CHECK(feedAll(p, stream, sizeof(stream)) == 2);
     for (int i = 0; i < CHANNELS; i++)
-      CHECK(p.channel(i) == CH_MID);
+      CHECK(p.getChannel(i) == CH_MID);
   }
 
   TEST_CASE("si riaggancia dopo un frame troncato") {
@@ -159,6 +159,6 @@ TEST_SUITE("CrsfParser") {
     feedAll(p, frame, RC_FRAME_LEN);
     CHECK(feedAll(p, frame, RC_FRAME_LEN) == 1);
     for (int i = 0; i < CHANNELS; i++)
-      CHECK(p.channel(i) == ch[i]);
+      CHECK(p.getChannel(i) == ch[i]);
   }
 }

@@ -12,6 +12,7 @@ parte, quindi non rallenta.
 """
 
 import atexit
+import os
 import subprocess
 
 from SCons.Script import COMMAND_LINE_TARGETS, GetBuildFailures  # type: ignore
@@ -31,6 +32,10 @@ def _refresh():
         return
 
     print("Aggiorno compile_commands.json per clangd...")
+    # build_src_filter in platformio.ini può escludere dei file di src/ (es.
+    # mentre si prova un main alternativo): qui li includiamo tutti, così
+    # clangd li conosce comunque. test.cpp è C++ puro per il Mac e resta fuori.
+    child_env = dict(os.environ, PLATFORMIO_BUILD_SRC_FILTER="+<*> -<test.cpp>")
     subprocess.run(
         [
             env.subst("$PYTHONEXE"),
@@ -46,6 +51,7 @@ def _refresh():
             env.subst("$PROJECT_DIR"),
         ],
         check=False,
+        env=child_env,
     )
 
 
