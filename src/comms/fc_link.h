@@ -12,8 +12,7 @@
 // telemetria. Le regole della conversazione (HELLO, timeout, frequenze) sono
 // in fcp::Session; qui c'è solo la parte che tocca la Serial.
 //
-//   Link pcLink;
-//   pcLink.begin(Serial, "esp32-fc");
+//   Link pcLink(Serial, "esp32-fc");
 //
 //   void loop() {
 //     uint32_t now = micros();
@@ -27,7 +26,8 @@
 class Link {
 public:
   // firmware: nome del firmware, mandato nella risposta INFO.
-  void begin(Stream &stream, const char *firmware);
+  Link(Stream &stream, const char *firmware)
+      : stream(stream), firmware(firmware) {}
 
   // Da chiamare a ogni giro di loop: legge i comandi arrivati e controlla il
   // timeout di HELLO.
@@ -80,8 +80,8 @@ private:
   // Rifà i timer quando l'interfaccia cambia le frequenze.
   void syncTimers();
 
-  Stream *stream = nullptr;
-  const char *firmware = "";
+  Stream &stream;
+  const char *firmware;
   fcp::ConfigMsg config{0};
 
   fcp::FrameParser parser;

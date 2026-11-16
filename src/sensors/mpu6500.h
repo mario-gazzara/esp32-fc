@@ -11,7 +11,7 @@
 // mpu6500_math, che non dipende da Arduino e si testa in locale.
 //
 // Non stampa niente sulla seriale: le funzioni restituiscono true/false e
-// decide main.cpp cosa scrivere.
+// decide chi lo usa (Imu) cosa scrivere.
 class Mpu6500 {
 public:
   // Indirizzo I2C con il pin AD0 (ADD sul modulo) a massa o scollegato.
@@ -21,10 +21,13 @@ public:
   // Cosa risponde il registro WHO_AM_I di un MPU6500.
   static constexpr uint8_t WHO_AM_I_VALUE = 0x70;
 
+  explicit Mpu6500(TwoWire &wire, uint8_t address = DEFAULT_ADDRESS)
+      : wire(wire), address(address) {}
+
   // Controlla WHO_AM_I, sveglia e configura il sensore per il volo.
   // false = il sensore non risponde o non è un MPU6500: controllare fili e
   // alimentazione (getWhoAmI() dice cosa ha risposto).
-  bool begin(TwoWire &wire, uint8_t address = DEFAULT_ADDRESS);
+  bool begin();
 
   // Misura l'offset del giroscopio facendo la media di "samples" letture,
   // una ogni ms. IL SENSORE DEVE STARE FERMO durante la calibrazione.
@@ -52,8 +55,8 @@ private:
   bool writeRegister(uint8_t reg, uint8_t value);
   bool readRegisters(uint8_t reg, uint8_t *buffer, size_t length);
 
-  TwoWire *wire = nullptr; // nullptr finché non si chiama begin()
-  uint8_t address = DEFAULT_ADDRESS;
+  TwoWire &wire;
+  uint8_t address;
   uint8_t whoAmIValue = 0;
   int calibrationReadsCount = 0;
 

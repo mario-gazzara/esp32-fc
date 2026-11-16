@@ -11,15 +11,14 @@
 //   - nessuno collegato: riga di testo sulla Serial, per il monitor di
 //     PlatformIO, con il livello davanti ("[ERRORE] ...")
 //
-//   Logger logger;
-//   logger.begin(Serial, pcLink);
+//   Logger logger(Serial, pcLink);
 //   logger.logError("MPU6500 non risponde (WHO_AM_I=0x%02X)", id);
 //
 // I metodi funzionano come printf.
 class Logger {
 public:
   // serial: dove scrivere il testo. link: il collegamento con l'interfaccia.
-  void begin(Stream &serial, Link &link);
+  Logger(Stream &serial, Link &link) : serial(serial), link(link) {}
 
   // (format, 2, 3): il compilatore controlla formato e argomenti come per
   // printf. Il primo parametro nascosto è "this", per questo si parte da 2.
@@ -33,6 +32,6 @@ private:
   // Compone il testo e lo manda dove serve.
   void write(fcp::LogLevel level, const char *format, va_list args);
 
-  Stream *serial = nullptr;
-  Link *link = nullptr;
+  Stream &serial;
+  Link &link;
 };

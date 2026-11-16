@@ -14,10 +14,7 @@ constexpr uint8_t REG_ACCEL_XOUT_H = 0x3B;  // 59: primo dei 14 byte di misura
 constexpr uint8_t REG_PWR_MGMT_1 = 0x6B;    // 107: sleep e sorgente del clock
 constexpr uint8_t REG_WHO_AM_I = 0x75;      // 117: identità del chip
 
-bool Mpu6500::begin(TwoWire &wire, uint8_t address) {
-  this->wire = &wire;
-  this->address = address;
-
+bool Mpu6500::begin() {
   // Per prima cosa chiediamo al chip chi è
   whoAmIValue = 0;
 
@@ -120,33 +117,25 @@ Vec3 Mpu6500::getGyro() const { return convertGyroToDps(raw, offset); }
 // Restituisce true se il chip ha confermato la scrittura (endTransmission
 // restituisce 0 quando il chip ha risposto con l'ACK).
 bool Mpu6500::writeRegister(uint8_t reg, uint8_t value) {
-  if (wire == nullptr) {
-    return false; // begin() non è ancora stato chiamato
-  }
-
-  wire->beginTransmission(address);
-  wire->write(reg);
-  wire->write(value);
-  return wire->endTransmission() == 0;
+  wire.beginTransmission(address);
+  wire.write(reg);
+  wire.write(value);
+  return wire.endTransmission() == 0;
 }
 
 bool Mpu6500::readRegisters(uint8_t reg, uint8_t *buffer, size_t length) {
-  if (wire == nullptr) {
-    return false; // begin() non è ancora stato chiamato
-  }
+  wire.beginTransmission(address);
+  wire.write(reg);
+  wire.endTransmission(false); // false = restart
 
-  wire->beginTransmission(address);
-  wire->write(reg);
-  wire->endTransmission(false); // false = restart
-
-  wire->requestFrom(address, (uint8_t)length);
+  wire.requestFrom(address, (uint8_t)length);
 
   // Niente Serial.print in caso di errore: questa funzione gira 1000 volte al
   // secondo e le stampe intaserebbero la seriale. Gli errori li conta chi
   // chiama read() (il loop()).
   for (size_t i = 0; i < length; ++i) {
-    if (wire->available()) {
-      buffer[i] = wire->read();
+    if (wire.available()) {
+      buffer[i] = wire.read();
     } else {
       return false; // Indica un errore
     }

@@ -2,10 +2,14 @@
 
 #include "utils/utils.h"
 
-void ArmGuard::update(uint16_t armChannel, uint16_t throttleChannel,
-                      bool hasSignal) {
-  bool switchOn = armChannel > ARM_SWITCH_ON;
-  bool throttleLow = throttleChannel <= RC_MIN + THROTTLE_DEADBAND;
+using namespace fcp;
+
+void ArmGuard::update() {
+  const ChannelMapMsg &channelMap = settings.getChannelMap();
+  bool hasSignal = receiver.hasSignal();
+  bool switchOn = receiver.getChannel(channelMap.arm) > ARM_SWITCH_ON;
+  bool throttleLow =
+      receiver.getChannel(channelMap.throttle) <= RC_MIN + THROTTLE_DEADBAND;
 
   if (armed) {
     if (!hasSignal) {

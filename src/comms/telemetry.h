@@ -1,38 +1,46 @@
 #pragma once
 #include <Arduino.h>
 
+#include "debug/loop_stats.h"
 #include "fc_link.h"
 #include "interval.h"
-#include "mpu6500_math.h"
+#include "radio/receiver.h"
+#include "sensors/battery_monitor.h"
+#include "sensors/imu.h"
 
 // Dati del drone: frame binari se l'interfaccia è collegata (alle frequenze
 // che chiede lei), altrimenti testo sulla Serial.
 class Telemetry {
 public:
-  // Contatori dell'ultimo secondo.
-  struct Stats {
-    uint32_t imuReads;
-    uint32_t imuErrors;
-    uint32_t crsfFrames;
-    uint32_t loopMaxUs;
-  };
+  Telemetry(Stream &serial, Link &link, const Imu &imu,
+            const Receiver &receiver, const BatteryMonitor &battery,
+            LoopStats &stats)
+      : serial(serial), link(link), imu(imu), receiver(receiver),
+        battery(battery), stats(stats) {}
 
-  void begin(Stream &serial, Link &link);
-
-  // A ogni giro di loop: mandano solo quando è ora.
-  void sendImu(uint32_t nowUs, const Vec3 &accel, const Vec3 &gyro);
-  void sendRc(uint32_t nowUs, const uint16_t *channels,
-              uint16_t framesPerSecond);
-
-  // Una volta al secondo.
-  void sendStats(const Stats &stats);
-  void sendBattery(float voltage, float pinMilliVolts);
+  // A ogni giro di loop: manda solo quello per cui è ora.
+  void update(uint32_t nowUs);
 
 private:
-  static constexpr uint32_t TEXT_INTERVAL_US = 100000; // testo ogni 100 ms
+  static constexpr uint32_t TEXT_INTERVAL_US = 100000;    // testo ogni 100 ms
+  static constexpr uint32_t REPORT_INTERVAL_US = 1000000; // report ogni 1 s
 
-  Stream *serial = nullptr;
-  Link *link = nullptr;
+  void sendImu(uint32_t nowUs);
+  void sendRc(uint32_t nowUs);
+  void sendStats(const LoopStats::Counts &counts);
+  void sendBattery();
+
+  Stream &serial;
+  Link &link;
+  const Imu &imu;
+  const Receiver &receiver;
+  const BatteryMonitor &battery;
+  LoopStats &stats;
+
   Interval imuTextTimer{TEXT_INTERVAL_US};
   Interval rcTextTimer{TEXT_INTERVAL_US};
+  Interval reportTimer{REPORT_INTERVAL_US};
+
+  // Frame RC del secondo appena concluso: resta fermo fino al report dopo.
+  uint16_t crsfFramesLastSecond = 0;
 };

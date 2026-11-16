@@ -8,7 +8,10 @@ class Receiver {
 public:
   static constexpr uint32_t BAUD = 420000;
 
-  void begin(HardwareSerial &serial, int rxPin, int txPin);
+  Receiver(HardwareSerial &serial, int rxPin, int txPin)
+      : serial(serial), rxPin(rxPin), txPin(txPin) {}
+
+  void begin();
 
   // Legge i byte arrivati. Restituisce quanti frame RC validi ha completato.
   int update();
@@ -22,7 +25,9 @@ public:
 private:
   static constexpr uint32_t TIMEOUT_MS = 500;
 
-  HardwareSerial *serial = nullptr;
+  HardwareSerial &serial;
+  int rxPin;
+  int txPin;
   CrsfParser parser;
   uint32_t lastFrameMs = 0; // 0 = nessun frame ancora
 };
