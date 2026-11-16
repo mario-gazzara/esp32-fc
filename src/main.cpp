@@ -73,7 +73,7 @@ Telemetry telemetry;
 Preferences settings;
 BatteryMonitor battery(BATTERY_PIN, BATTERY_DIVIDER);
 
-Dshot motors[] = {
+Dshot motors[MOTOR_COUNT] = {
     Dshot(MOTOR_PINS[0], MOTOR_SPEED),
     Dshot(MOTOR_PINS[1], MOTOR_SPEED),
     Dshot(MOTOR_PINS[2], MOTOR_SPEED),
@@ -138,6 +138,32 @@ void startMotors() {
     if (!motors[m].begin())
       logger.logError("Motore %u: RMT non avviato", unsigned(m + 1));
   }
+}
+
+// Da armato manda ai motori il mix di gas e stick, da disarmato li ferma.
+// L'ESC vuole frame di continuo: va chiamata sempre, anche da disarmato.
+void updateMotors() {
+  if (!armGuard.isArmed()) {
+    for (Dshot &motor : motors)
+      motor.stop();
+
+    return;
+  }
+
+  const fcp::ChannelMapMsg &channelMap = config.channelMap;
+  float throttle =
+      Mixer::normalizeThrottle(receiver.getChannel(channelMap.throttle));
+  float roll = mixer.normalizeStick(receiver.getChannel(channelMap.roll));
+  // Stick avanti = muso giù, cioè pitch negativo negli assi FRD.
+  float pitch = -mixer.normalizeStick(receiver.getChannel(channelMap.pitch));
+  float yaw = mixer.normalizeYaw(receiver.getChannel(channelMap.yaw));
+
+  // Senza PID gli stick vanno dritti al mixer: solo per il test al banco,
+  // senza eliche.
+  MotorCommands commands = Mixer::mix(throttle, roll, pitch, yaw);
+
+  for (size_t m = 0; m < MOTOR_COUNT; m++)
+    motors[m].setNormalizedThrottle(commands[m]);
 }
 
 void useAlignment(uint8_t code) {
@@ -280,7 +306,7 @@ void loop() {
   applyChannelMapRequest();
   battery.update(); // misura davvero solo ogni 100 ms
 
-  // Veloce: lettura del sensore, sempre a 1 kHz, collegati o no
+  // Veloce: sensore e motori, sempre a 1 kHz, collegati o no
   if (imuTimer.isReady(now)) {
     if (imu.read()) {
       imuReads++;
@@ -289,6 +315,8 @@ void loop() {
     } else {
       imuErrors++;
     }
+
+    updateMotors();
   }
 
   telemetry.sendImu(now, accel, gyro);
