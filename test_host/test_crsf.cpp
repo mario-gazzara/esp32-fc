@@ -8,21 +8,22 @@
 #include "crsf_utils.h"
 #include "crsf_test_packets.h"
 
+using namespace crsf;
 using namespace crsf_test;
 
 TEST_SUITE("crc8") {
-  TEST_CASE("buffer vuoto -> 0") { CHECK(crsf::computeCrc8(nullptr, 0) == 0x00); }
+  TEST_CASE("buffer vuoto -> 0") { CHECK(computeCrc8(nullptr, 0) == 0x00); }
 
   TEST_CASE("vettore standard CRC-8/DVB-S2: '123456789' -> 0xBC") {
     const uint8_t msg[] = {'1', '2', '3', '4', '5', '6', '7', '8', '9'};
-    CHECK(crsf::computeCrc8(msg, sizeof(msg)) == 0xBC);
+    CHECK(computeCrc8(msg, sizeof(msg)) == 0xBC);
   }
 
   TEST_CASE("un bit cambiato cambia il crc") {
     uint8_t msg[] = {0x16, 0xE0, 0x03, 0x1F, 0x58};
-    uint8_t before = crsf::computeCrc8(msg, sizeof(msg));
+    uint8_t before = computeCrc8(msg, sizeof(msg));
     msg[2] ^= 0x01;
-    CHECK(crsf::computeCrc8(msg, sizeof(msg)) != before);
+    CHECK(computeCrc8(msg, sizeof(msg)) != before);
   }
 }
 
@@ -34,7 +35,7 @@ TEST_SUITE("readChannel") {
     packChannels(ch, payload);
     for (int i = 0; i < CHANNELS; i++) {
       CAPTURE(i);
-      CHECK(crsf::readChannel(payload, i) == ch[i]);
+      CHECK(readChannel(payload, i) == ch[i]);
     }
   }
 
@@ -42,7 +43,7 @@ TEST_SUITE("readChannel") {
     uint8_t payload[RC_PAYLOAD_LEN];
     memset(payload, 0xFF, RC_PAYLOAD_LEN);
     for (int i = 0; i < CHANNELS; i++)
-      CHECK(crsf::readChannel(payload, i) == 0x7FF);
+      CHECK(readChannel(payload, i) == 0x7FF);
   }
 
   TEST_CASE("un canale a fondo scala non sporca i vicini") {
@@ -50,9 +51,9 @@ TEST_SUITE("readChannel") {
     ch[2] = 0x7FF; // offset 22 bit: cade a cavallo di 3 byte
     uint8_t payload[RC_PAYLOAD_LEN];
     packChannels(ch, payload);
-    CHECK(crsf::readChannel(payload, 1) == 0);
-    CHECK(crsf::readChannel(payload, 2) == 0x7FF);
-    CHECK(crsf::readChannel(payload, 3) == 0);
+    CHECK(readChannel(payload, 1) == 0);
+    CHECK(readChannel(payload, 2) == 0x7FF);
+    CHECK(readChannel(payload, 3) == 0);
   }
 }
 

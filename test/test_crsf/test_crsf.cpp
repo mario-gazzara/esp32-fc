@@ -7,6 +7,7 @@
 #include "crsf_parser.h"
 #include "crsf_utils.h"
 
+using namespace crsf;
 using namespace crsf_test;
 
 void setUp() {}
@@ -15,20 +16,20 @@ void tearDown() {}
 // ---------- crc8 ----------
 
 void test_crc8_empty_is_zero() {
-  TEST_ASSERT_EQUAL_HEX8(0x00, crsf::computeCrc8(nullptr, 0));
+  TEST_ASSERT_EQUAL_HEX8(0x00, computeCrc8(nullptr, 0));
 }
 
 void test_crc8_dvb_s2_check_value() {
   // CRC-8/DVB-S2 (poly 0xD5, init 0): il vettore standard "123456789" dà 0xBC.
   const uint8_t msg[] = {'1', '2', '3', '4', '5', '6', '7', '8', '9'};
-  TEST_ASSERT_EQUAL_HEX8(0xBC, crsf::computeCrc8(msg, sizeof(msg)));
+  TEST_ASSERT_EQUAL_HEX8(0xBC, computeCrc8(msg, sizeof(msg)));
 }
 
 void test_crc8_detects_single_bit_flip() {
   uint8_t msg[] = {0x16, 0xE0, 0x03, 0x1F, 0x58};
-  uint8_t before = crsf::computeCrc8(msg, sizeof(msg));
+  uint8_t before = computeCrc8(msg, sizeof(msg));
   msg[2] ^= 0x01;
-  TEST_ASSERT_NOT_EQUAL(before, crsf::computeCrc8(msg, sizeof(msg)));
+  TEST_ASSERT_NOT_EQUAL(before, computeCrc8(msg, sizeof(msg)));
 }
 
 // ---------- readChannel ----------
@@ -39,14 +40,14 @@ void test_readChannel_roundtrip_all_channels() {
   uint8_t payload[RC_PAYLOAD_LEN];
   packChannels(ch, payload);
   for (int i = 0; i < CHANNELS; i++)
-    TEST_ASSERT_EQUAL_UINT16(ch[i], crsf::readChannel(payload, i));
+    TEST_ASSERT_EQUAL_UINT16(ch[i], readChannel(payload, i));
 }
 
 void test_readChannel_max_value_all_ones() {
   uint8_t payload[RC_PAYLOAD_LEN];
   memset(payload, 0xFF, RC_PAYLOAD_LEN);
   for (int i = 0; i < CHANNELS; i++)
-    TEST_ASSERT_EQUAL_UINT16(0x7FF, crsf::readChannel(payload, i));
+    TEST_ASSERT_EQUAL_UINT16(0x7FF, readChannel(payload, i));
 }
 
 void test_readChannel_isolated_from_neighbours() {
@@ -56,9 +57,9 @@ void test_readChannel_isolated_from_neighbours() {
   ch[2] = 0x7FF;
   uint8_t payload[RC_PAYLOAD_LEN];
   packChannels(ch, payload);
-  TEST_ASSERT_EQUAL_UINT16(0, crsf::readChannel(payload, 1));
-  TEST_ASSERT_EQUAL_UINT16(0x7FF, crsf::readChannel(payload, 2));
-  TEST_ASSERT_EQUAL_UINT16(0, crsf::readChannel(payload, 3));
+  TEST_ASSERT_EQUAL_UINT16(0, readChannel(payload, 1));
+  TEST_ASSERT_EQUAL_UINT16(0x7FF, readChannel(payload, 2));
+  TEST_ASSERT_EQUAL_UINT16(0, readChannel(payload, 3));
 }
 
 // ---------- CrsfParser ----------
