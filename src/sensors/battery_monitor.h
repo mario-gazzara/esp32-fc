@@ -13,22 +13,24 @@ public:
 
   void begin() { pinMode(pin_, INPUT); }
 
-  // Da chiamare a ogni giro del loop: misura solo ogni PERIOD_MS, quindi non
-  // rallenta il resto.
+  // Da chiamare a ogni giro del loop. Una lettura ogni SAMPLE_MS e la media
+  // ogni SAMPLES letture: una lettura dura ~50 µs, tutte di fila facevano
+  // saltare un giro del controllo.
   void update() {
     uint32_t now = millis();
-    if (now - lastMs_ < PERIOD_MS)
+    if (now - lastMs_ < SAMPLE_MS)
       return;
     lastMs_ = now;
 
     // Media di più letture per ridurre il rumore (manca ancora il condensatore
-    // da 100 nF).
-    uint32_t sum = 0;
-    for (uint8_t i = 0; i < SAMPLES; i++) {
-      sum += analogReadMilliVolts(
-          pin_); // millivolt sul pin, con la calibrazione di fabbrica
-    }
-    pinMilliVolts_ = sum / (float)SAMPLES;
+    // da 100 nF). Millivolt sul pin, con la calibrazione di fabbrica.
+    sum_ += analogReadMilliVolts(pin_);
+    if (++count_ < SAMPLES)
+      return;
+
+    pinMilliVolts_ = sum_ / (float)SAMPLES;
+    sum_ = 0;
+    count_ = 0;
 
     // Dalla tensione sul pin alla tensione della batteria.
     float v = pinMilliVolts_ * divider_ / 1000.0f;
@@ -46,12 +48,14 @@ public:
 
 private:
   static constexpr uint8_t SAMPLES = 16;
-  static constexpr uint32_t PERIOD_MS = 100;
+  static constexpr uint32_t SAMPLE_MS = 6; // 16 letture: una misura ogni ~100 ms
   static constexpr float FILTER_ALPHA = 0.1f;
 
   uint8_t pin_;
   float divider_;
   uint32_t lastMs_ = 0;
+  uint32_t sum_ = 0;
+  uint8_t count_ = 0;
   float pinMilliVolts_ = 0.0f;
   float voltage_ = 0.0f;
 };
