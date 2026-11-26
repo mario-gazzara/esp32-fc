@@ -32,7 +32,8 @@ public:
 
   // Gas da 0.0 a 1.0, come lo dà il mixer: 0.0 = minimo da armato (IDLE),
   // 1.0 = THROTTLE_MAX. Non ferma mai il motore: per quello c'è stop().
-  void setNormalizedThrottle(float throttle);
+  // Ritorna il gas mandato, da 0 a THROTTLE_MAX.
+  uint16_t setNormalizedThrottle(float throttle);
 
 private:
   // Gas minimo da armato, frazione di THROTTLE_MAX: 5.5% come Betaflight.

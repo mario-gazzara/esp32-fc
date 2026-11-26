@@ -5,12 +5,13 @@
 #include "fc_session.h"
 #include "interval.h"
 
-// Il collegamento con l'interfaccia web sulla seriale USB.
+// Il collegamento con l'interfaccia web, su uno Stream: la seriale USB o il
+// WiFi (vedi PcPort).
 //
 // Usa la libreria del protocollo (fc_protocol) su un canale concreto: legge i
-// byte dalla Serial, li passa al parser, risponde ai comandi e manda la
+// byte dallo Stream, li passa al parser, risponde ai comandi e manda la
 // telemetria. Le regole della conversazione (HELLO, timeout, frequenze) sono
-// in fcp::Session; qui c'è solo la parte che tocca la Serial.
+// in fcp::Session; qui c'è solo la parte che tocca lo Stream.
 //
 //   Link pcLink(Serial, "esp32-fc");
 //
@@ -21,8 +22,8 @@
 //       pcLink.sendImu(msg);
 //   }
 //
-// La telemetria non blocca mai il loop: se nel buffer di trasmissione della
-// Serial non c'è posto per un frame intero, il frame viene scartato.
+// La telemetria non blocca mai il loop: se nel buffer di trasmissione dello
+// Stream non c'è posto per un frame intero, il frame viene scartato.
 class Link {
 public:
   // firmware: nome del firmware, mandato nella risposta INFO.
@@ -66,6 +67,32 @@ public:
   bool takeChannelMapRequest(fcp::ChannelMapMsg &channelMap) {
     return session.takeChannelMap(channelMap);
   }
+
+  // Come takeAlignmentRequest, per il verso di un motore.
+  bool takeMotorDirectionRequest(fcp::MotorDirectionMsg &direction) {
+    return session.takeMotorDirection(direction);
+  }
+
+  // Come takeAlignmentRequest, per PID e rate degli assi.
+  bool takeTuningRequest(fcp::TuningMsg &tuning) {
+    return session.takeTuning(tuning);
+  }
+
+  // Come takeAlignmentRequest, per i campioni della registrazione.
+  bool takeBlackboxReadRequest(fcp::BlackboxReadMsg &read) {
+    return session.takeBlackboxRead(read);
+  }
+
+  // true una volta sola per ogni richiesta di calibrare il gyro.
+  bool takeGyroCalibrationRequest() { return session.takeGyroCalibration(); }
+
+  // Solo se collegati.
+  void sendBlackboxStatus(const fcp::BlackboxStatusMsg &msg);
+
+  // Fino a BLACKBOX_SAMPLES_PER_FRAME campioni già codificati. false se non
+  // collegati o senza posto nel buffer: da rimandare.
+  bool sendBlackboxData(uint16_t id, uint16_t first,
+                        const uint8_t *const *samples, uint8_t count);
 
   // Manda un messaggio come frame LOG, che finisce nella console
   // dell'interfaccia. Se non è collegata non fa niente: a scegliere dove va

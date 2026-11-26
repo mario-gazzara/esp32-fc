@@ -18,17 +18,19 @@ public:
       : serial(serial), link(link), imu(imu), receiver(receiver),
         battery(battery), stats(stats) {}
 
-  // A ogni giro di loop: manda solo quello per cui è ora.
-  void update(uint32_t nowUs);
+  // A ogni giro di loop: manda solo quello per cui è ora. Da armato niente
+  // testo, tranne la riga delle statistiche: una printf con i float dura fino
+  // a 1 ms e fa saltare un giro del controllo.
+  void update(uint32_t nowUs, bool armed);
 
 private:
   static constexpr uint32_t TEXT_INTERVAL_US = 100000;    // testo ogni 100 ms
   static constexpr uint32_t REPORT_INTERVAL_US = 1000000; // report ogni 1 s
 
-  void sendImu(uint32_t nowUs);
-  void sendRc(uint32_t nowUs);
+  void sendImu(uint32_t nowUs, bool armed);
+  void sendRc(uint32_t nowUs, bool armed);
   void sendStats(const LoopStats::Counts &counts);
-  void sendBattery();
+  void sendBattery(bool armed);
 
   Stream &serial;
   Link &link;

@@ -40,6 +40,7 @@ MotorCommands Mixer::saturate(MotorCommands motors) {
 
   if (dist > 1.0f) {
     float scale = 1.0f / dist;
+
     for (float &m : motors)
       m = minVal + (m - minVal) * scale;
 

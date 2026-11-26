@@ -62,6 +62,17 @@ void Link::sendBattery(const BatteryMsg &msg) {
   send(encodeBattery(msg, txFrame));
 }
 
+void Link::sendBlackboxStatus(const BlackboxStatusMsg &msg) {
+  if (isConnected())
+    send(encodeBlackboxStatus(msg, txFrame));
+}
+
+bool Link::sendBlackboxData(uint16_t id, uint16_t first,
+                            const uint8_t *const *samples, uint8_t count) {
+  return isConnected() &&
+         send(encodeBlackboxData(id, first, samples, count, txFrame));
+}
+
 void Link::setConfig(const ConfigMsg &msg) {
   config = msg;
 

@@ -18,6 +18,10 @@ void ArmGuard::update() {
     } else if (!switchOn) {
       armed = false;
       logger.logInfo("Disarmato");
+    } else if (!imu.isWorking()) {
+      // Senza gyro il PID spingerebbe alla cieca.
+      armed = false;
+      logger.logError("Disarmato: il gyro non legge");
     }
     return;
   }
@@ -37,6 +41,16 @@ void ArmGuard::update() {
 
   if (!throttleLow) {
     logger.logWarning("Armamento rifiutato: abbassa il gas e riprova");
+    return;
+  }
+
+  if (imu.isCalibrating()) {
+    logger.logWarning("Armamento rifiutato: calibrazione del gyro in corso");
+    return;
+  }
+
+  if (!imu.isWorking()) {
+    logger.logWarning("Armamento rifiutato: il gyro non legge");
     return;
   }
 

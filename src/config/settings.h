@@ -26,15 +26,20 @@ public:
   uint8_t getDeadband() const { return config.deadband; }
   uint8_t getYawDeadband() const { return config.yawDeadband; }
 
+  // PID e rate di ogni asse.
+  const fcp::TuningMsg &getTuning() const { return config.tuning; }
+
 private:
   uint8_t loadAlignment();
   uint8_t loadDeadband(const char *key);
   fcp::ChannelMapMsg loadChannelMap();
+  fcp::TuningMsg loadTuning();
 
   // true se l'interfaccia ha chiesto un cambio, già applicato e salvato.
   bool applyAlignmentRequest();
   bool applyDeadbandRequest();
   bool applyChannelMapRequest();
+  bool applyTuningRequest();
 
   Link &link;
   Logger &logger;
