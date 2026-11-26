@@ -23,6 +23,7 @@ import {
   downloadFraction,
   droneRecording,
   formatDuration,
+  loopTiming,
 } from "../lib/blackbox";
 import { type TimeRange, TimelineChart } from "./timeline-chart";
 
@@ -40,6 +41,10 @@ export function BlackboxPanel() {
   const charts = useMemo(
     () => (recording === null ? [] : axisCharts(recording, axis)),
     [recording, axis]
+  );
+  const timing = useMemo(
+    () => (recording === null ? null : loopTiming(recording)),
+    [recording]
   );
 
   // Ogni grafico lo riporta anche quando non cambia: si aggiorna solo se cambia.
@@ -62,6 +67,16 @@ export function BlackboxPanel() {
             <span className="text-muted-foreground font-mono text-xs">
               {formatDuration(recording.time_s.length, recording.rate_hz)} ·{" "}
               {recording.rate_hz} Hz
+            </span>
+          )}
+          {timing !== null && (
+            <span className="font-mono text-xs tabular-nums">
+              <span className="text-muted-foreground">Giro max </span>
+              {timing.maxUs} µs
+              <span className="text-muted-foreground"> · in ritardo </span>
+              <span className={cn(timing.late > 0 && "text-warn")}>
+                {timing.late}
+              </span>
             </span>
           )}
           <PanelSpacer />

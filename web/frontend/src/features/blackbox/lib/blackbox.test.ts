@@ -2,10 +2,12 @@ import type { Recording } from "../schemas/recording";
 import {
   DSHOT_MAX,
   axisCharts,
+  controlPeriods,
   downloadFraction,
   droneRecording,
   finishedId,
   formatDuration,
+  loopTiming,
   pidSum,
 } from "./blackbox";
 
@@ -50,6 +52,32 @@ const status = (changes: object = {}) => ({
   ...changes,
 });
 
+describe("controlPeriods", () => {
+  it("µs fra un campione e il precedente, il primo al nominale", () => {
+    const recording = { ...RECORDING, time_s: [0, 0.001, 0.0033, 0.0043] };
+
+    expect(controlPeriods(recording)).toEqual([1000, 1000, 2300, 1000]);
+  });
+});
+
+describe("loopTiming", () => {
+  it("il giro più lungo e quanti oltre il 10% del periodo", () => {
+    const recording = {
+      ...RECORDING,
+      time_s: [0, 0.001, 0.0021, 0.0032, 0.0055],
+    };
+
+    expect(loopTiming(recording)).toEqual({ maxUs: 2300, late: 1 });
+  });
+
+  it("un solo campione: niente giri", () => {
+    expect(loopTiming({ ...RECORDING, time_s: [0] })).toEqual({
+      maxUs: 0,
+      late: 0,
+    });
+  });
+});
+
 describe("axisCharts", () => {
   it("setpoint e gyro, P/I/D, uscita e motori dell'asse scelto", () => {
     const charts = axisCharts(RECORDING, "pitch");
@@ -59,6 +87,7 @@ describe("axisCharts", () => {
       "terms",
       "output",
       "motors",
+      "loop",
     ]);
     expect(charts[0].series.map((s) => [s.label, s.values])).toEqual([
       ["Gyro", [91, 211]],

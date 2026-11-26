@@ -84,7 +84,7 @@ describe("BlackboxPanel", () => {
     expect(screen.queryByTestId("chart")).not.toBeInTheDocument();
   });
 
-  it("mostra i quattro grafici della registrazione", async () => {
+  it("mostra i grafici della registrazione", async () => {
     vi.mocked(blackboxService.get).mockResolvedValue({ recording: RECORDING });
     render(<BlackboxPanel />);
     await nextFrame();
@@ -95,6 +95,7 @@ describe("BlackboxPanel", () => {
       "P, I, D",
       "Uscita PID",
       "Motori",
+      "Giro di controllo",
     ]);
     expect(screen.getByRole("button", { name: "Roll" })).toHaveAttribute(
       "aria-pressed",

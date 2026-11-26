@@ -86,7 +86,47 @@ export function axisCharts(recording: Recording, axis: Axis): ChartSpec[] {
       })),
       range: [0, DSHOT_MAX],
     },
+    {
+      key: "loop",
+      title: "Giro di controllo",
+      unit: "µs",
+      decimals: 0,
+      series: [{ label: "Durata", values: controlPeriods(recording), slot: 1 }],
+    },
   ];
+}
+
+// Oltre il periodo di più del 10%: il loop ha fatto saltare la scadenza.
+const LATE_FACTOR = 1.1;
+
+/**
+ * µs fra un campione e il precedente: un campione per giro di controllo,
+ * quindi è il periodo vero. Il primo non ha un precedente e vale il nominale.
+ */
+export function controlPeriods(recording: Recording): number[] {
+  const nominal = nominalPeriodUs(recording.rate_hz);
+  const time = recording.time_s;
+
+  return time.map((t, i) =>
+    i === 0 ? nominal : Math.round((t - time[i - 1]) * 1e6)
+  );
+}
+
+export type LoopTiming = { maxUs: number; late: number };
+
+/** Il giro più lungo e quanti hanno fatto saltare la scadenza. */
+export function loopTiming(recording: Recording): LoopTiming {
+  const periods = controlPeriods(recording).slice(1);
+  const limit = nominalPeriodUs(recording.rate_hz) * LATE_FACTOR;
+
+  return {
+    maxUs: periods.length > 0 ? Math.max(...periods) : 0,
+    late: periods.filter((period) => period > limit).length,
+  };
+}
+
+function nominalPeriodUs(rateHz: number): number {
+  return rateHz > 0 ? Math.round(1e6 / rateHz) : 0;
 }
 
 /** La somma dei termini prima del taglio: si vede quando supera il limite. */
