@@ -12,7 +12,8 @@ install: ## Installa le dipendenze (runtime + dev)
 	uv sync --extra dev
 
 dev: ## Avvia l'API su :8200, si riavvia a ogni modifica
-	uv run uvicorn app.main:app --app-dir src --reload --reload-dir src --port 8200
+	uv run uvicorn app.main:app --app-dir src --reload --reload-dir src --port 8200 \
+		--timeout-graceful-shutdown 1
 
 lint: ## Ruff: lint + controllo formattazione
 	uv run ruff check .

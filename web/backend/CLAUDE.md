@@ -15,8 +15,8 @@ Python 3.14, gestito con uv. I test non hanno bisogno della scheda: il drone è 
 ## Struttura
 
 - `app/protocol/`: il protocollo, gemello di `lib/fc_protocol`. Puro: niente seriale né FastAPI. I test usano gli stessi frame di riferimento del firmware, letti da `test/common/fc_protocol_vectors.h`: se il formato cambia, si cambia in entrambi i posti e nello stesso commit.
-- `app/core/services/`: `LinkService` (uno per tutta l'app) apre la porta, manda HELLO ogni secondo, riconosce frame e righe di testo e li distribuisce agli iscritti. `PortService` elenca le porte seriali.
-- `app/core/api/`: router REST (`/api/ports`, `/api/link`, `/api/link/streams`) e il WebSocket `/api/ws`.
+- `app/core/services/`: `LinkService` (uno per tutta l'app) apre la porta, manda HELLO ogni secondo, riconosce frame e righe di testo e li distribuisce agli iscritti. `BlackboxService` decide quali campioni della registrazione in volo chiedere: appena il drone ne ha una ferma che non abbiamo, la scarica a finestre (LinkService manda le richieste). `PortService` elenca le porte seriali e il drone sul WiFi (`socket://alphaflight.local:5760`).
+- `app/core/api/`: router REST (`/api/ports`, `/api/link`, `/api/link/streams`, `/api/blackbox`) e il WebSocket `/api/ws`.
 - `app/core/schemas/` e `app/core/mappers/`: il JSON che esce e la conversione dai dati del servizio.
 
 ## Regole

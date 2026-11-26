@@ -6,23 +6,40 @@ from app.core.mappers.link_mapper import (
     to_channel_map_read,
     to_deadband_read,
     to_drone_channel_map_read,
+    to_drone_tuning_read,
     to_link_read,
+    to_motor_direction_read,
     to_streams_read,
+    to_tuning_read,
 )
 from app.core.schemas.link_schema import (
     AlignmentRead,
     AlignmentWrite,
+    AxisTuningWrite,
     ChannelMapRead,
     ChannelMapWrite,
     DeadbandRead,
     DeadbandWrite,
     DroneChannelMapRead,
+    DroneTuningRead,
     LinkConnect,
     LinkRead,
+    MotorDirectionRead,
+    MotorDirectionWrite,
+    MotorIndex,
     StreamsRead,
     StreamsWrite,
+    TuningRead,
+    TuningWrite,
 )
-from app.core.services.link_service import ChannelMap, Deadband, Streams
+from app.core.services.link_service import (
+    AxisTuning,
+    ChannelMap,
+    Deadband,
+    MotorDirection,
+    Streams,
+    Tuning,
+)
 
 router = APIRouter(prefix="/link", tags=["link"])
 
@@ -85,6 +102,42 @@ async def get_channel_map(link: LinkServiceDep) -> DroneChannelMapRead:
 async def set_channel_map(body: ChannelMapWrite, link: LinkServiceDep) -> ChannelMapRead:
     """Il drone la applica e la salva in flash; la conferma arriva sul WebSocket (config)."""
     channel_map = ChannelMap(
-        roll=body.roll, pitch=body.pitch, throttle=body.throttle, yaw=body.yaw, arm=body.arm
+        roll=body.roll,
+        pitch=body.pitch,
+        throttle=body.throttle,
+        yaw=body.yaw,
+        arm=body.arm,
+        record=body.record,
     )
     return to_channel_map_read(await link.set_channel_map(channel_map))
+
+
+@router.get("/tuning")
+async def get_tuning(link: LinkServiceDep) -> DroneTuningRead:
+    return to_drone_tuning_read(link.config)
+
+
+@router.put("/tuning")
+async def set_tuning(body: TuningWrite, link: LinkServiceDep) -> TuningRead:
+    """Il drone la applica e la salva in flash; la conferma arriva sul WebSocket (config)."""
+    tuning = Tuning(roll=_axis(body.roll), pitch=_axis(body.pitch), yaw=_axis(body.yaw))
+    return to_tuning_read(await link.set_tuning(tuning))
+
+
+@router.put("/motors/{motor}/direction")
+async def set_motor_direction(
+    motor: MotorIndex, body: MotorDirectionWrite, link: LinkServiceDep
+) -> MotorDirectionRead:
+    """motor 0-3 = M1-M4. Il drone lo salva nell'ESC solo da disarmato; l'esito arriva come log."""
+    direction = MotorDirection(motor=motor, reversed=body.reversed)
+    return to_motor_direction_read(await link.set_motor_direction(direction))
+
+
+@router.post("/gyro/calibration", status_code=204)
+async def calibrate_gyro(link: LinkServiceDep) -> None:
+    """Il drone rifà lo zero del gyro solo da disarmato e fermo; l'esito arriva come log."""
+    await link.calibrate_gyro()
+
+
+def _axis(body: AxisTuningWrite) -> AxisTuning:
+    return AxisTuning(p=body.p, i=body.i, d=body.d, rate=body.rate)

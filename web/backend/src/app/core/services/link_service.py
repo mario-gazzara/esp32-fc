@@ -1,28 +1,42 @@
-"""Il collegamento con il drone: apre la seriale, lo tiene vivo e distribuisce i dati."""
+"""Il collegamento con il drone: apre la porta (USB o WiFi), lo tiene vivo e distribuisce i dati."""
 
 import asyncio
 import contextlib
 import logging
+import socket
 import time
 from collections.abc import AsyncGenerator
 from dataclasses import dataclass
 from enum import StrEnum
+from urllib.parse import urlsplit
 
 import serial
 
+from app.core.services.blackbox_service import BlackboxDownload, BlackboxService
 from app.platform.errors import Conflict
 from app.protocol.frame import Frame, FrameParser, TextLine
 from app.protocol.messages import (
+    AxisTuning as AxisTuning,  # i router la usano da qui, senza toccare il protocollo
+)
+from app.protocol.messages import (
+    BlackboxData,
+    BlackboxRead,
+    BlackboxStatus,
     ChannelMap,
     Config,
     Info,
     Message,
+    Tuning,
     decode,
+    encode_blackbox_read,
+    encode_calibrate_gyro,
     encode_hello,
     encode_set_alignment,
     encode_set_channel_map,
     encode_set_deadband,
+    encode_set_motor_direction,
     encode_set_streams,
+    encode_set_tuning,
 )
 
 # La lettura dalla seriale aspetta al massimo questo tempo: ogni tanto il ciclo
@@ -64,7 +78,16 @@ class Deadband:
     yaw_deadband: int
 
 
-type LinkEvent = LinkState | Message | TextLine
+@dataclass(frozen=True, slots=True)
+class MotorDirection:
+    """Verso di rotazione di un motore: motor 0-3 = M1-M4."""
+
+    motor: int
+    reversed: bool
+
+
+# BlackboxData no: i campioni arrivano al browser solo come registrazione intera.
+type LinkEvent = LinkState | Message | TextLine | BlackboxDownload
 
 
 class LinkError(Conflict):
@@ -83,17 +106,23 @@ class LinkService:
         baudrate: int,
         hello_interval_s: float,
         silence_timeout_s: float,
+        blackbox: BlackboxService,
         queue_size: int = 1000,
     ) -> None:
         self._baudrate = baudrate
         self._hello_interval_s = hello_interval_s
         self._silence_timeout_s = silence_timeout_s
+        self._blackbox = blackbox
         self._queue_size = queue_size
 
         self._state = LinkState(LinkMode.CLOSED)
         self._streams = Streams()
         self._config: Config | None = None  # l'ultimo CONFIG del drone
         self._subscribers: set[asyncio.Queue[LinkEvent]] = set()
+
+        # Gli ultimi passati agli iscritti: lo stato arriva ogni secondo uguale.
+        self._published_blackbox_status: BlackboxStatus | None = None
+        self._published_download: BlackboxDownload | None = None
 
         self._serial: serial.Serial | None = None
         self._reading = False
@@ -123,11 +152,14 @@ class LinkService:
             await self._close()
 
             try:
-                self._serial = await asyncio.to_thread(
-                    serial.serial_for_url, port, baudrate=self._baudrate, timeout=READ_TIMEOUT_S
-                )
-            # SerialException per una porta che non c'è; OSError se c'è ma rifiuta
-            # la configurazione (per esempio una velocità che non supporta).
+                self._serial = await asyncio.to_thread(_open, port, self._baudrate)
+            except socket.gaierror as error:
+                raise LinkError(
+                    f"Nessuno risponde a {port}: il drone è acceso e sulla stessa rete WiFi?"
+                ) from error
+            # SerialException per una porta che non c'è (o un drone WiFi che non
+            # accetta); OSError se c'è ma rifiuta la configurazione (per esempio
+            # una velocità che non supporta).
             except (OSError, ValueError) as error:
                 raise LinkError(f"Impossibile aprire {port}: {error}") from error
 
@@ -170,14 +202,32 @@ class LinkService:
         self._send(encode_set_channel_map(channel_map))
         return channel_map
 
+    async def set_tuning(self, tuning: Tuning) -> Tuning:
+        """Manda PID e rate di ogni asse; il drone conferma con CONFIG."""
+        self._require_binary()
+        self._send(encode_set_tuning(tuning))
+        return tuning
+
+    async def set_motor_direction(self, direction: MotorDirection) -> MotorDirection:
+        """Manda il verso di un motore. Nessuna conferma: l'esito arriva come LOG del drone."""
+        self._require_binary()
+        self._send(encode_set_motor_direction(direction.motor, direction.reversed))
+        return direction
+
+    async def calibrate_gyro(self) -> None:
+        """Chiede al drone di rifare lo zero del gyro. L'esito arriva come LOG del drone."""
+        self._require_binary()
+        self._send(encode_calibrate_gyro())
+
     @contextlib.asynccontextmanager
     async def subscribe(self) -> AsyncGenerator[asyncio.Queue[LinkEvent]]:
         """Una coda con tutto quello che succede, a partire dallo stato attuale."""
         queue: asyncio.Queue[LinkEvent] = asyncio.Queue(maxsize=self._queue_size)
         queue.put_nowait(self._state)
 
-        if self._config is not None:
-            queue.put_nowait(self._config)
+        for event in (self._config, self._blackbox.status, self._blackbox.progress):
+            if event is not None:
+                queue.put_nowait(event)
 
         self._subscribers.add(queue)
 
@@ -206,6 +256,8 @@ class LinkService:
 
         await asyncio.to_thread(port.close)
         self._config = None
+        self._blackbox.disconnect()
+        self._published_blackbox_status = None
         self._set_state(LinkState(LinkMode.CLOSED, error=error))
 
     async def _read_loop(self, port: serial.Serial) -> None:
@@ -223,6 +275,9 @@ class LinkService:
 
             for item in parser.feed(data):
                 self._handle(item, now)
+
+            if self._state.mode is LinkMode.BINARY:
+                self._request_blackbox(self._blackbox.check(now))
 
             if (
                 self._state.mode is LinkMode.BINARY
@@ -251,6 +306,10 @@ class LinkService:
             self._on_info(message)
         elif isinstance(message, Config):
             self._on_config(message)
+        elif isinstance(message, BlackboxStatus):
+            self._request_blackbox(self._blackbox.on_status(message, now))
+        elif isinstance(message, BlackboxData):
+            self._request_blackbox(self._blackbox.on_data(message, now))
         elif message is not None:
             self._publish(message)
 
@@ -267,6 +326,21 @@ class LinkService:
         if config != self._config:
             self._config = config
             self._publish(config)
+
+    def _request_blackbox(self, read: BlackboxRead | None) -> None:
+        if read is not None:
+            self._send(encode_blackbox_read(read))
+
+        # Si passano avanti solo i cambi: una volta al secondo e a ogni finestra.
+        status = self._blackbox.status
+        if status is not None and status != self._published_blackbox_status:
+            self._published_blackbox_status = status
+            self._publish(status)
+
+        download = self._blackbox.progress
+        if download is not None and download != self._published_download:
+            self._published_download = download
+            self._publish(download)
 
     def _send(self, data: bytes) -> None:
         if self._serial is None:
@@ -298,12 +372,38 @@ class LinkService:
                 queue.put_nowait(event)
 
 
+def _open(port: str, baudrate: int) -> serial.Serial:
+    # baudrate conta solo per la USB: sul WiFi pyserial lo ignora.
+    return serial.serial_for_url(_ipv4_url(port), baudrate=baudrate, timeout=READ_TIMEOUT_S)
+
+
+def _ipv4_url(port: str) -> str:
+    """socket://alphaflight.local:5760 → socket://192.168.1.11:5760; il resto com'è.
+
+    pyserial cerca il nome anche in IPv6: l'ESP32 risponde solo in IPv4 e macOS
+    aspetta fino a 5 secondi prima di arrendersi. Chiedendo solo IPv4 risponde subito.
+    """
+    url = urlsplit(port)
+
+    if url.scheme != "socket" or url.hostname is None:
+        return port
+
+    address = socket.gethostbyname(url.hostname)
+    netloc = address if url.port is None else f"{address}:{url.port}"
+
+    return url._replace(netloc=netloc).geturl()
+
+
 def _read_available(port: serial.Serial) -> bytes:
     # Aspetta il primo byte (al massimo READ_TIMEOUT_S), poi prende tutto
     # quello che è già arrivato, senza aspettare oltre.
     data = port.read(1)
 
-    if data and port.in_waiting:
-        data += port.read(port.in_waiting)
+    # Sul WiFi anche la chiusura del drone risulta "da leggere": il byte già
+    # letto vale ancora (spesso è il CRC del suo ultimo messaggio), e la
+    # chiusura salta fuori alla lettura dopo.
+    with contextlib.suppress(serial.SerialException):
+        if data and port.in_waiting:
+            data += port.read(port.in_waiting)
 
     return data

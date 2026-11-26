@@ -1,4 +1,5 @@
 from dataclasses import dataclass
+from enum import StrEnum
 
 from serial.tools import list_ports
 
@@ -7,19 +8,37 @@ from serial.tools import list_ports
 _BOARD_VENDOR_IDS = {0x10C4, 0x1A86, 0x0403, 0x303A}
 
 
+class PortKind(StrEnum):
+    USB = "usb"
+    WIFI = "wifi"
+
+
 @dataclass(frozen=True, slots=True)
-class SerialPort:
+class Port:
+    # Quello che si passa a LinkService.connect: /dev/cu.usbserial-0001 per la
+    # USB, socket://alphaflight.local:5760 per il WiFi.
     device: str
     description: str
-    likely_board: bool  # il chip USB è uno di quelli delle schede ESP32
+    kind: PortKind
+    likely_board: bool  # una scheda ESP32 (il WiFi lo è sempre)
 
 
 class PortService:
-    def list_ports(self) -> list[SerialPort]:
-        """Le porte disponibili, quelle che sembrano una scheda per prime."""
-        ports = [
-            SerialPort(port.device, port.description, port.vid in _BOARD_VENDOR_IDS)
-            for port in list_ports.comports()
-        ]
+    def __init__(self, wifi_host: str, wifi_port: int) -> None:
+        # Il drone sul WiFi non si può cercare come le porte USB: c'è sempre,
+        # e se non risponde lo dice Connetti.
+        self._wifi = Port(f"socket://{wifi_host}:{wifi_port}", wifi_host, PortKind.WIFI, True)
 
-        return sorted(ports, key=lambda port: (not port.likely_board, port.device))
+    def list_ports(self) -> list[Port]:
+        """Prima le schede sulla USB, poi il drone sul WiFi, poi le altre porte."""
+        usb = sorted(
+            (
+                Port(port.device, port.description, PortKind.USB, port.vid in _BOARD_VENDOR_IDS)
+                for port in list_ports.comports()
+            ),
+            key=lambda port: port.device,
+        )
+        boards = [port for port in usb if port.likely_board]
+        others = [port for port in usb if not port.likely_board]
+
+        return [*boards, self._wifi, *others]
