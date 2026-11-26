@@ -7,9 +7,11 @@
 constexpr int CRSF_RX_PIN = 16; // RX dell'ESP32 <- TX della ricevente
 constexpr int CRSF_TX_PIN = 17; // TX dell'ESP32 -> RX della ricevente
 
-// I2C verso l'MPU6500 (pin di default di Wire).
-constexpr int I2C_SDA_PIN = 21;
-constexpr int I2C_SCL_PIN = 22;
+// SPI verso l'MPU6500: tutti i pin scelti a mano (GPIO18 della scheda è rotto).
+constexpr int SPI_MOSI_PIN = 21;
+constexpr int SPI_MISO_PIN = 19;
+constexpr int SPI_CS_PIN = 23;
+constexpr int SPI_SCK_PIN = 22;
 
 // Partitore della batteria: GPIO34 è sull'ADC1 (funziona con il WiFi acceso)
 // ed è solo ingresso.
