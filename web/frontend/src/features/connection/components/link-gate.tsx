@@ -54,8 +54,8 @@ function EmptyCard({ backend }: { backend: boolean }) {
 
         <p className="text-subtle max-w-85 text-[13px] text-pretty">
           {backend
-            ? "AlphaFlight non riesce a parlare con il servizio locale che gestisce la porta seriale. Avvialo e riprova."
-            : "Collega il flight controller via USB, scegli la porta seriale in alto e premi Connetti per vedere assetto, IMU e canali radio."}
+            ? "Il servizio locale della porta seriale non è raggiungibile."
+            : "Scegli una porta USB o WiFi in alto."}
         </p>
 
         <div className="mt-1 flex gap-2">
@@ -74,11 +74,11 @@ function EmptyCard({ backend }: { backend: boolean }) {
           )}
         </div>
 
-        <span className="text-muted-foreground text-xs">
-          {backend
-            ? "Nuovo tentativo automatico ogni secondo"
-            : "Non vedi la porta? Ricollega il cavo e aggiorna l’elenco."}
-        </span>
+        {backend && (
+          <span className="text-muted-foreground text-xs">
+            Nuovo tentativo automatico ogni secondo
+          </span>
+        )}
       </div>
     </div>
   );

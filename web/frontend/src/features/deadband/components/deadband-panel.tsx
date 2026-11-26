@@ -88,12 +88,6 @@ export function DeadbandPanel({ className }: { className?: string }) {
       </PanelHeader>
 
       <div className="flex flex-col gap-4 p-4">
-        <p className="text-subtle text-xs text-pretty">
-          Quanto puoi muovere lo stick attorno al centro prima che il drone se
-          ne accorga, in unità CRSF. 0 è il valore di fabbrica: alzalo solo se
-          lo stick lasciato andare non torna esattamente a 992.
-        </p>
-
         <div className="grid grid-cols-2 gap-3">
           <NumberField
             id="deadband"
@@ -121,9 +115,7 @@ export function DeadbandPanel({ className }: { className?: string }) {
               : `Roll/Pitch ${deadband} · Yaw ${yawDeadband}`}
           </span>
           {draft !== null && !valid && (
-            <span className="text-danger">
-              Scrivi un numero intero da 0 a {DEADBAND_MAX}.
-            </span>
+            <span className="text-danger">Fuori scala: 0-{DEADBAND_MAX}.</span>
           )}
           {changed && valid && (
             <span className="text-warn">

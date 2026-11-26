@@ -93,11 +93,6 @@ export function ChannelMapPanel({ className }: { className?: string }) {
       </PanelHeader>
 
       <div className="flex flex-col gap-4 p-4">
-        <p className="text-subtle text-xs text-pretty">
-          Su quale canale della radio arriva ogni comando. Muovi uno stick o un
-          interruttore: il valore accanto al canale giusto cambia.
-        </p>
-
         <div className="grid grid-cols-[88px_minmax(0,1fr)_48px] items-center gap-x-3 gap-y-2">
           {ROLES.map((role) => (
             <RoleRow

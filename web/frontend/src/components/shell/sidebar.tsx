@@ -16,6 +16,7 @@ const ICONS = {
     "M12 20v-8M8.5 8.5a5 5 0 0 0 0 7M15.5 8.5a5 5 0 0 1 0 7M5.5 5.5a9.5 9.5 0 0 0 0 13M18.5 5.5a9.5 9.5 0 0 1 0 13M12 9.5m-1 0a1 1 0 1 0 2 0a1 1 0 1 0-2 0",
   motors: "M12 9a3 3 0 1 0 0 6a3 3 0 1 0 0-6M12 2v4M12 18v4M2 12h4M18 12h4",
   pid: "M4 7h8M16 7h4M4 17h4M12 17h8M14 4.5v5M10 14.5v5",
+  blackbox: "M3 12h3.5l2.5-6 4 12 2.5-6H21",
   console: "M4 5h16v14H4zM7.5 9.5l3 2.5-3 2.5M13 15h4",
   firmware:
     "M7 7h10v10H7zM10 3v4M14 3v4M10 17v4M14 17v4M3 10h4M3 14h4M17 10h4M17 14h4",
@@ -29,11 +30,9 @@ const PAGES: { href: string; label: string; icon: IconName }[] = [
   { href: "/", label: "Dashboard", icon: "dashboard" },
   { href: "/attitude", label: "Assetto", icon: "attitude" },
   { href: "/receiver", label: "Ricevente", icon: "receiver" },
-];
-
-const SOON: { label: string; icon: IconName }[] = [
-  { label: "Motori", icon: "motors" },
-  { label: "PID", icon: "pid" },
+  { href: "/motors", label: "Motori", icon: "motors" },
+  { href: "/pid", label: "PID", icon: "pid" },
+  { href: "/blackbox", label: "Blackbox", icon: "blackbox" },
 ];
 
 const ITEM =
@@ -70,10 +69,6 @@ export function Sidebar() {
           </Link>
         );
       })}
-
-      {SOON.map(({ label, icon }) => (
-        <Soon key={label} label={label} icon={icon} />
-      ))}
 
       {/* Non è una pagina: apre e chiude la console in basso. */}
       <button

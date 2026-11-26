@@ -128,8 +128,7 @@ export function AttitudePanel({ className }: Props) {
 
         {live && source === "sticks" && (
           <p className="text-muted-foreground pointer-events-none absolute top-3 right-3 max-w-[220px] text-right text-[11px] leading-snug">
-            Simulazione in modalità angle: gli stick inclinano il drone fino a{" "}
-            {MAX_ANGLE_DEG}°, l&apos;imbardata lo fa girare.
+            Simulazione angle · max {MAX_ANGLE_DEG}°
           </p>
         )}
 

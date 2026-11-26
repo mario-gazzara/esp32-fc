@@ -94,11 +94,6 @@ export function AlignmentPanel({ className }: { className?: string }) {
       </PanelHeader>
 
       <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4">
-        <p className="text-subtle text-xs text-pretty">
-          Come è montato il chip sul drone. Il firmware lo usa per girare gli
-          assi del chip in quelli del drone: x avanti, y destra, z giù.
-        </p>
-
         <Segmented
           name="arrow"
           legend="Freccia X del chip verso"
@@ -162,51 +157,27 @@ export function AlignmentPanel({ className }: { className?: string }) {
           )}
         </div>
 
-        <p className="text-muted-foreground text-xs">
-          Il drone lo tiene nella sua memoria: resta anche dopo un riavvio.
-        </p>
-
-        <HowToCheck />
+        <AccelReadout />
       </div>
     </Panel>
   );
 }
 
-/** Le tre prove con il drone in mano, con l'accelerometro dal vivo. */
-function HowToCheck() {
+/** L'accelerometro dal vivo, per verificare l'allineamento inclinando il drone. */
+function AccelReadout() {
   const accel = useDrone((s) => s.imu?.accel ?? null);
   const format = (n: number | undefined) =>
     n === undefined ? "—" : (n < 0 ? "−" : "+") + Math.abs(n).toFixed(2);
 
   return (
     <section className="border-line flex flex-col gap-2 border-t pt-4">
-      <h3 className="text-[13px] font-semibold">Come controllarlo</h3>
-
-      <ol className="text-subtle flex list-decimal flex-col gap-1 pl-4 text-xs">
-        <li>
-          Drone fermo e in piano: Accel Z vicino a{" "}
-          <span className="font-mono">−1 g</span>.
-        </li>
-        <li>
-          Muso in giù: Accel X diventa{" "}
-          <span className="text-foreground">negativo</span>.
-        </li>
-        <li>
-          Lato destro in giù: Accel Y diventa{" "}
-          <span className="text-foreground">negativo</span>.
-        </li>
-      </ol>
+      <h3 className="text-[13px] font-semibold">Accelerometro (g)</h3>
 
       <div className="border-line bg-well grid grid-cols-3 gap-2 rounded-md border px-3 py-2 font-mono text-xs tabular-nums">
         <span>X {format(accel?.x)}</span>
         <span>Y {format(accel?.y)}</span>
         <span>Z {format(accel?.z)}</span>
       </div>
-
-      <p className="text-muted-foreground text-xs">
-        Se una prova non torna, cambia la freccia o il capovolto, salva e
-        riprova.
-      </p>
     </section>
   );
 }

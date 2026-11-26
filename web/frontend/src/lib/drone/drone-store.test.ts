@@ -1,5 +1,7 @@
 import {
   BATTERY,
+  BLACKBOX_DOWNLOAD,
+  BLACKBOX_STATUS,
   CONFIG,
   IMU,
   LINK_BINARY,
@@ -118,6 +120,7 @@ describe("DroneStore", () => {
     expect(store.getSnapshot().yawDeadband).toBe(8);
     expect(store.getSnapshot().channelMap).toEqual(CONFIG.channel_map);
     expect(channelMapOf(store.getSnapshot())).toEqual(CONFIG.channel_map);
+    expect(store.getSnapshot().tuning).toEqual(CONFIG.tuning);
   });
 
   it("senza config la mappa dei canali è AETR, arm su CH5", () => {
@@ -129,6 +132,7 @@ describe("DroneStore", () => {
       throttle: 2,
       yaw: 3,
       arm: 4,
+      record: 5,
     });
   });
 
@@ -161,6 +165,7 @@ describe("DroneStore", () => {
     expect(snapshot.deadband).toBeNull();
     expect(snapshot.yawDeadband).toBeNull();
     expect(snapshot.channelMap).toBeNull();
+    expect(snapshot.tuning).toBeNull();
   });
 
   it("lo stesso stato del collegamento, ripetuto, non cancella niente", () => {
@@ -194,5 +199,34 @@ describe("DroneStore", () => {
     frame();
 
     expect(listener).not.toHaveBeenCalled();
+  });
+  it("tiene lo stato della registrazione sul drone e lo scaricamento", () => {
+    const { store } = manualStore();
+    store.dispatch(event(LINK_BINARY));
+    store.dispatch(event(BLACKBOX_STATUS));
+    store.dispatch(event(BLACKBOX_DOWNLOAD));
+
+    const snapshot = store.getSnapshot();
+    expect(snapshot.blackboxStatus?.samples).toBe(3510);
+    expect(snapshot.blackboxDownload?.received).toBe(1250);
+  });
+
+  it("a drone staccato tiene solo lo scaricamento finito", () => {
+    const { store } = manualStore();
+    const closed = { ...LINK_BINARY, mode: "closed", firmware: null };
+    store.dispatch(event(LINK_BINARY));
+    store.dispatch(event(BLACKBOX_STATUS));
+    store.dispatch(event(BLACKBOX_DOWNLOAD));
+    store.dispatch(event(closed));
+
+    expect(store.getSnapshot().blackboxStatus).toBeNull();
+    expect(store.getSnapshot().blackboxDownload).toBeNull();
+
+    const done = { ...BLACKBOX_DOWNLOAD, received: 3510 };
+    store.dispatch(event(LINK_BINARY));
+    store.dispatch(event(done));
+    store.dispatch(event(closed));
+
+    expect(store.getSnapshot().blackboxDownload).toEqual(done);
   });
 });

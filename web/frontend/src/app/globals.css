@@ -80,6 +80,13 @@
   --ok: #3dd68c;
   --danger: #ff7b72;
 
+  /* Serie dei grafici della registrazione, sempre in quest'ordine. Scelte per
+     il fondo --well: distinguibili anche con daltonismo. */
+  --series-1: #3987e5;
+  --series-2: #d95926;
+  --series-3: #199e70;
+  --series-4: #c98500;
+
   /* Livelli della console */
   --log-debug: #7d8897;
   --log-info: #5bc0ff;
@@ -146,6 +153,10 @@
   --color-data-soft: var(--data-soft);
   --color-data-bg: var(--data-bg);
   --color-amber: var(--amber);
+  --color-series-1: var(--series-1);
+  --color-series-2: var(--series-2);
+  --color-series-3: var(--series-3);
+  --color-series-4: var(--series-4);
   --color-warn: var(--warn);
   --color-warn-line: var(--warn-line);
   --color-ok: var(--ok);

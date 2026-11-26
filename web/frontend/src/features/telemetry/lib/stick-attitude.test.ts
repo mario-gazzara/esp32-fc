@@ -50,7 +50,7 @@ describe("sticksFromChannels", () => {
 
   it("legge gli stick dai canali della mappa", () => {
     // TAER: gas su CH1, rollio CH2, beccheggio CH3, imbardata CH4.
-    const map = { roll: 1, pitch: 2, throttle: 0, yaw: 3, arm: 4 };
+    const map = { roll: 1, pitch: 2, throttle: 0, yaw: 3, arm: 4, record: 5 };
 
     expect(sticksFromChannels([CENTER, HIGH, LOW, CENTER], map)).toEqual({
       roll: 1,

@@ -58,7 +58,7 @@ export const logEventSchema = z.object({
 const channelSchema = z.number().int().min(0).max(15); // 0 = CH1
 
 // Su quale canale arriva ogni comando (vedi features/channel-map). Sempre
-// cinque canali diversi.
+// sei canali diversi.
 export const channelMapSchema = z
   .object({
     roll: channelSchema,
@@ -66,10 +66,27 @@ export const channelMapSchema = z
     throttle: channelSchema,
     yaw: channelSchema,
     arm: channelSchema,
+    record: channelSchema, // interruttore della registrazione in volo
   })
-  .refine((map) => new Set(Object.values(map)).size === 5, {
+  .refine((map) => new Set(Object.values(map)).size === 6, {
     message: "Due comandi sullo stesso canale",
   });
+
+// P, I e D (millesimi di motore, tempo in secondi) e rate (°/s con lo stick in
+// fondo) di un asse.
+const axisTuningSchema = z.object({
+  p: z.number().min(0).max(10),
+  i: z.number().min(0).max(100),
+  d: z.number().min(0).max(0.2),
+  rate: z.number().int().min(0).max(2000),
+});
+
+// La taratura del PID, vedi features/tuning.
+export const tuningSchema = z.object({
+  roll: axisTuningSchema,
+  pitch: axisTuningSchema,
+  yaw: axisTuningSchema,
+});
 
 // Le impostazioni salvate nel drone. Il drone le manda a ogni connessione,
 // circa una volta al secondo e dopo ogni modifica.
@@ -79,6 +96,26 @@ export const configEventSchema = z.object({
   deadband: z.number().int().min(0).max(100), // roll e pitch, vedi features/deadband
   yaw_deadband: z.number().int().min(0).max(100),
   channel_map: channelMapSchema,
+  tuning: tuningSchema,
+});
+
+// La registrazione in volo nella RAM del drone: a ogni cambio.
+export const blackboxStatusEventSchema = z.object({
+  type: z.literal("blackbox_status"),
+  id: z.number().int(), // cambia a ogni registrazione, 0 = ancora nessuna
+  samples: z.number().int(),
+  capacity: z.number().int(),
+  rate_hz: z.number().int(),
+  recording: z.boolean(),
+});
+
+// Lo scaricamento nel backend: all'inizio, a ogni finestra e alla fine
+// (received === total, la registrazione è su GET /api/blackbox).
+export const blackboxDownloadEventSchema = z.object({
+  type: z.literal("blackbox_download"),
+  id: z.number().int(),
+  received: z.number().int(),
+  total: z.number().int(),
 });
 
 export const droneEventSchema = z.discriminatedUnion("type", [
@@ -89,6 +126,8 @@ export const droneEventSchema = z.discriminatedUnion("type", [
   batteryEventSchema,
   logEventSchema,
   configEventSchema,
+  blackboxStatusEventSchema,
+  blackboxDownloadEventSchema,
 ]);
 
 export type Vector3 = z.infer<typeof vector3Schema>;
@@ -99,5 +138,8 @@ export type StatusEvent = z.infer<typeof statusEventSchema>;
 export type BatteryEvent = z.infer<typeof batteryEventSchema>;
 export type LogEvent = z.infer<typeof logEventSchema>;
 export type ChannelMap = z.infer<typeof channelMapSchema>;
+export type Tuning = z.infer<typeof tuningSchema>;
 export type ConfigEvent = z.infer<typeof configEventSchema>;
+export type BlackboxStatusEvent = z.infer<typeof blackboxStatusEventSchema>;
+export type BlackboxDownloadEvent = z.infer<typeof blackboxDownloadEventSchema>;
 export type DroneEvent = z.infer<typeof droneEventSchema>;

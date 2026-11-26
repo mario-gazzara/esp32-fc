@@ -9,10 +9,11 @@ import { useDrone } from "@/hooks/use-drone";
 
 import { useConnection } from "../hooks/use-connection";
 import { connectionStore } from "../lib/connection-store";
+import type { Port } from "../schemas/link";
 import { LinkPill } from "./link-pill";
 
 /**
- * La parte destra della barra in alto: stato, firmware, porta seriale e
+ * La parte destra della barra in alto: stato, firmware, porta (USB o WiFi) e
  * Connetti / Disconnetti.
  */
 export function ConnectionBar() {
@@ -29,6 +30,7 @@ export function ConnectionBar() {
 
   const backendUp = socket === "open";
   const connected = link.mode !== "closed";
+  const inUse = ports.find((port) => port.device === link.port);
   const message = error ?? link.error;
 
   return (
@@ -75,14 +77,15 @@ export function ConnectionBar() {
           onChange={(event) => connectionStore.select(event.target.value)}
         >
           {connected ? (
-            <option value={link.port ?? ""}>{link.port}</option>
+            <option value={link.port ?? ""}>
+              {inUse ? portLabel(inUse) : link.port}
+            </option>
           ) : (
             <>
               {ports.length === 0 && <option value="">Nessuna porta</option>}
               {ports.map((port) => (
                 <option key={port.device} value={port.device}>
-                  {port.device}
-                  {port.likely_board ? " (scheda)" : ""}
+                  {portLabel(port)}
                 </option>
               ))}
             </>
@@ -118,4 +121,12 @@ export function ConnectionBar() {
       )}
     </div>
   );
+}
+
+function portLabel(port: Port): string {
+  if (port.kind === "wifi") {
+    return `${port.description} (WiFi)`;
+  }
+
+  return port.likely_board ? `${port.device} (scheda)` : port.device;
 }

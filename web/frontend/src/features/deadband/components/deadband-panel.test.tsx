@@ -2,6 +2,7 @@ import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 import { ApiError } from "@/lib/api/client";
+import { CONFIG } from "@/lib/drone/__fixtures__/events";
 import { DEFAULT_CHANNEL_MAP } from "@/lib/drone/channel-map";
 import { droneStore } from "@/lib/drone/drone-store";
 import { droneEventSchema } from "@/lib/drone/events";
@@ -35,6 +36,7 @@ function connect(deadband: number, yawDeadband: number) {
       deadband,
       yaw_deadband: yawDeadband,
       channel_map: DEFAULT_CHANNEL_MAP,
+      tuning: CONFIG.tuning,
     });
   });
 }
@@ -94,9 +96,7 @@ describe("DeadbandPanel", () => {
 
     await retype("Yaw", "150");
 
-    expect(
-      screen.getByText("Scrivi un numero intero da 0 a 100.")
-    ).toBeInTheDocument();
+    expect(screen.getByText("Fuori scala: 0-100.")).toBeInTheDocument();
     expect(
       screen.getByRole("button", { name: "Salva sul drone" })
     ).toBeDisabled();

@@ -4,6 +4,8 @@ import userEvent from "@testing-library/user-event";
 import { droneStore } from "@/lib/drone/drone-store";
 import { droneEventSchema } from "@/lib/drone/events";
 
+import { connectionStore } from "../lib/connection-store";
+import type { Port } from "../schemas/link";
 import { linkService } from "../services/link.service";
 import { ConnectionBar } from "./connection-bar";
 import { LinkGate } from "./link-gate";
@@ -16,13 +18,25 @@ vi.mock("../services/link.service", () => ({
   },
 }));
 
-const PORTS = [
+const PORTS: Port[] = [
   {
     device: "/dev/cu.usbserial-0001",
     description: "CP2102",
+    kind: "usb",
     likely_board: true,
   },
-  { device: "/dev/cu.Bluetooth", description: "n/a", likely_board: false },
+  {
+    device: "socket://alphaflight.local:5760",
+    description: "alphaflight.local",
+    kind: "wifi",
+    likely_board: true,
+  },
+  {
+    device: "/dev/cu.Bluetooth",
+    description: "n/a",
+    kind: "usb",
+    likely_board: false,
+  },
 ];
 
 /** Lo store avvisa a ogni fotogramma: nei test aspettiamo il fotogramma. */
@@ -30,11 +44,14 @@ async function nextFrame() {
   await act(() => new Promise((resolve) => setTimeout(resolve, 30)));
 }
 
-function linkEvent(mode: "closed" | "binary") {
+function linkEvent(
+  mode: "closed" | "binary",
+  port: string = "/dev/cu.usbserial-0001"
+) {
   return droneEventSchema.parse({
     type: "link",
     mode,
-    port: mode === "binary" ? "/dev/cu.usbserial-0001" : null,
+    port: mode === "binary" ? port : null,
     firmware:
       mode === "binary"
         ? { protocol_version: 1, name: "alphaflight-fc" }
@@ -46,6 +63,8 @@ function linkEvent(mode: "closed" | "binary") {
 describe("ConnectionBar", () => {
   beforeEach(() => {
     vi.mocked(linkService.listPorts).mockResolvedValue(PORTS);
+    // Lo store è uno per tutta l'app: la porta scelta in un test resterebbe.
+    connectionStore.select("");
     droneStore.setSocket("open");
     droneStore.dispatch(linkEvent("closed"));
   });
@@ -76,6 +95,37 @@ describe("ConnectionBar", () => {
     expect(linkService.connect).toHaveBeenCalledWith("/dev/cu.usbserial-0001");
   });
 
+  it("propone il drone sul WiFi con il suo nome e lo usa per connettersi", async () => {
+    render(<ConnectionBar />);
+    await nextFrame();
+
+    const select = screen.getByRole("combobox", { name: "Porta" });
+    await userEvent.selectOptions(
+      select,
+      screen.getByRole("option", { name: "alphaflight.local (WiFi)" })
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Connetti" }));
+
+    expect(linkService.connect).toHaveBeenCalledWith(
+      "socket://alphaflight.local:5760"
+    );
+  });
+
+  it("collegato via WiFi mostra il nome del drone, non l'indirizzo", async () => {
+    render(<ConnectionBar />);
+    await nextFrame();
+    act(() =>
+      droneStore.dispatch(
+        linkEvent("binary", "socket://alphaflight.local:5760")
+      )
+    );
+    await nextFrame();
+
+    expect(
+      screen.getByRole("option", { name: "alphaflight.local (WiFi)" })
+    ).toBeInTheDocument();
+  });
+
   it("collegato mostra firmware e protocollo, e permette di disconnettersi", async () => {
     render(<ConnectionBar />);
     act(() => droneStore.dispatch(linkEvent("binary")));
@@ -94,6 +144,8 @@ describe("ConnectionBar", () => {
 describe("LinkGate", () => {
   beforeEach(() => {
     vi.mocked(linkService.listPorts).mockResolvedValue(PORTS);
+    // Lo store è uno per tutta l'app: la porta scelta in un test resterebbe.
+    connectionStore.select("");
   });
 
   it("senza drone invita a collegarsi con la porta scelta in alto", async () => {

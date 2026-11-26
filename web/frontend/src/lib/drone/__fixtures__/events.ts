@@ -50,5 +50,26 @@ export const CONFIG = {
   alignment: 3,
   deadband: 5,
   yaw_deadband: 8,
-  channel_map: { roll: 1, pitch: 2, throttle: 0, yaw: 3, arm: 6 },
+  channel_map: { roll: 1, pitch: 2, throttle: 0, yaw: 3, arm: 6, record: 7 },
+  tuning: {
+    roll: { p: 1.44, i: 19.6, d: 0.0159, rate: 670 },
+    pitch: { p: 1.51, i: 20.5, d: 0.018, rate: 600 },
+    yaw: { p: 1.44, i: 19.6, d: 0, rate: 400 },
+  },
+};
+
+export const BLACKBOX_STATUS = {
+  type: "blackbox_status",
+  id: 4521,
+  samples: 3510,
+  capacity: 3650,
+  rate_hz: 1000,
+  recording: false,
+};
+
+export const BLACKBOX_DOWNLOAD = {
+  type: "blackbox_download",
+  id: 4521,
+  received: 1250,
+  total: 3510,
 };

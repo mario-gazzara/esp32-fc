@@ -2,6 +2,7 @@ import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 import { ApiError } from "@/lib/api/client";
+import { CONFIG } from "@/lib/drone/__fixtures__/events";
 import { DEFAULT_CHANNEL_MAP } from "@/lib/drone/channel-map";
 import { droneStore } from "@/lib/drone/drone-store";
 import { type ChannelMap, droneEventSchema } from "@/lib/drone/events";
@@ -13,7 +14,14 @@ vi.mock("../services/channel-map.service", () => ({
   channelMapService: { set: vi.fn() },
 }));
 
-const TAER: ChannelMap = { roll: 1, pitch: 2, throttle: 0, yaw: 3, arm: 4 };
+const TAER: ChannelMap = {
+  roll: 1,
+  pitch: 2,
+  throttle: 0,
+  yaw: 3,
+  arm: 4,
+  record: 5,
+};
 
 async function nextFrame() {
   await act(() => new Promise((resolve) => setTimeout(resolve, 30)));
@@ -37,6 +45,7 @@ function connect(channelMap: ChannelMap) {
       deadband: 0,
       yaw_deadband: 0,
       channel_map: channelMap,
+      tuning: CONFIG.tuning,
     });
   });
 }
@@ -59,6 +68,7 @@ describe("ChannelMapPanel", () => {
     expect(select("Roll")).toHaveDisplayValue("CH2");
     expect(select("Gas")).toHaveDisplayValue("CH1");
     expect(select("Armamento")).toHaveDisplayValue("CH5");
+    expect(select("Registrazione")).toHaveDisplayValue("CH6");
     expect(saveButton()).toBeDisabled();
   });
 
@@ -119,7 +129,7 @@ describe("ChannelMapPanel", () => {
     connect(DEFAULT_CHANNEL_MAP);
     await nextFrame();
 
-    await userEvent.selectOptions(select("Armamento"), "CH6");
+    await userEvent.selectOptions(select("Armamento"), "CH8");
     await userEvent.click(saveButton());
 
     expect(await screen.findByRole("alert")).toHaveTextContent(

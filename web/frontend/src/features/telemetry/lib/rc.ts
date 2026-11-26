@@ -19,6 +19,7 @@ export const FUNCTION_NAMES: Record<keyof ChannelMap, string> = {
   throttle: "Gas",
   yaw: "Imbardata",
   arm: "Armamento",
+  record: "Registrazione",
 };
 
 /**

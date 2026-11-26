@@ -30,8 +30,15 @@ describe("channelFunctions", () => {
   const names = (map: Parameters<typeof channelFunctions>[0]) =>
     channelFunctions(map).map((f) => f.name);
 
-  it("AETR: stick, armamento su CH5, poi AUX2-AUX12", () => {
-    const functions = names({ roll: 0, pitch: 1, throttle: 2, yaw: 3, arm: 4 });
+  it("AETR: stick, armamento su CH5, registrazione su CH6, poi AUX3-AUX12", () => {
+    const functions = names({
+      roll: 0,
+      pitch: 1,
+      throttle: 2,
+      yaw: 3,
+      arm: 4,
+      record: 5,
+    });
 
     expect(functions).toHaveLength(16);
     expect(functions.slice(0, 6)).toEqual([
@@ -40,7 +47,7 @@ describe("channelFunctions", () => {
       "Gas",
       "Imbardata",
       "Armamento",
-      "AUX2",
+      "Registrazione",
     ]);
     expect(functions[15]).toBe("AUX12");
   });
@@ -52,6 +59,7 @@ describe("channelFunctions", () => {
       throttle: 0,
       yaw: 3,
       arm: 7,
+      record: 8,
     });
 
     expect(functions.slice(0, 5).map((f) => f.name)).toEqual([
@@ -62,12 +70,13 @@ describe("channelFunctions", () => {
       "AUX1",
     ]);
     expect(functions[7]).toEqual({ name: "Armamento", role: "arm" });
+    expect(functions[8]).toEqual({ name: "Registrazione", role: "record" });
     expect(functions[4].role).toBeNull();
   });
 
   it("uno dei primi quattro non usato è libero", () => {
-    expect(names({ roll: 5, pitch: 1, throttle: 2, yaw: 3, arm: 4 })[0]).toBe(
-      "Libero"
-    );
+    expect(
+      names({ roll: 6, pitch: 1, throttle: 2, yaw: 3, arm: 4, record: 5 })[0]
+    ).toBe("Libero");
   });
 });

@@ -1,4 +1,6 @@
 import {
+  BLACKBOX_DOWNLOAD,
+  BLACKBOX_STATUS,
   CONFIG,
   IMU,
   LINK_BINARY,
@@ -9,12 +11,18 @@ import {
 import { droneEventSchema } from "./events";
 
 describe("droneEventSchema", () => {
-  it.each([LINK_BINARY, IMU, RC, STATUS, LOG_FRAME, CONFIG])(
-    "accetta i messaggi del backend: $type",
-    (message) => {
-      expect(droneEventSchema.parse(message)).toEqual(message);
-    }
-  );
+  it.each([
+    LINK_BINARY,
+    IMU,
+    RC,
+    STATUS,
+    LOG_FRAME,
+    CONFIG,
+    BLACKBOX_STATUS,
+    BLACKBOX_DOWNLOAD,
+  ])("accetta i messaggi del backend: $type", (message) => {
+    expect(droneEventSchema.parse(message)).toEqual(message);
+  });
 
   it("rifiuta un tipo che non conosce", () => {
     expect(droneEventSchema.safeParse({ type: "gps" }).success).toBe(false);
@@ -58,6 +66,23 @@ describe("droneEventSchema", () => {
       droneEventSchema.safeParse({
         ...CONFIG,
         channel_map: { ...CONFIG.channel_map, arm: CONFIG.channel_map.roll },
+      }).success
+    ).toBe(false);
+  });
+
+  it.each([
+    { p: 10.01, i: 19.6, d: 0.0159, rate: 670 },
+    { p: -1, i: 19.6, d: 0.0159, rate: 670 },
+    { p: 1.44, i: 100.1, d: 0.0159, rate: 670 },
+    { p: 1.44, i: 19.6, d: 0.21, rate: 670 },
+    { p: 1.44, i: 19.6, d: 0.0159, rate: 2001 },
+    { p: 1.44, i: 19.6, d: 0.0159, rate: 670.5 },
+    { p: 1.44, rate: 670 },
+  ])("rifiuta la taratura del roll $p/$i/$d / $rate", (roll) => {
+    expect(
+      droneEventSchema.safeParse({
+        ...CONFIG,
+        tuning: { ...CONFIG.tuning, roll },
       }).success
     ).toBe(false);
   });

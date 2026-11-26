@@ -13,6 +13,7 @@ export const ROLES: readonly Role[] = [
   "throttle",
   "yaw",
   "arm",
+  "record",
 ];
 
 export const ROLE_LABELS: Record<Role, string> = {
@@ -21,6 +22,7 @@ export const ROLE_LABELS: Record<Role, string> = {
   throttle: "Gas",
   yaw: "Yaw",
   arm: "Armamento",
+  record: "Registrazione",
 };
 
 export const CHANNEL_OPTIONS = Array.from({ length: 16 }, (_, i) => ({

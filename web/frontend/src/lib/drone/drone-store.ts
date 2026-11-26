@@ -2,6 +2,8 @@ import { DEFAULT_CHANNEL_MAP } from "@/lib/drone/channel-map";
 import { type ChannelRange, widenRange } from "@/lib/drone/channel-range";
 import type {
   BatteryEvent,
+  BlackboxDownloadEvent,
+  BlackboxStatusEvent,
   ChannelMap,
   DroneEvent,
   ImuEvent,
@@ -9,6 +11,7 @@ import type {
   LogEvent,
   RcEvent,
   StatusEvent,
+  Tuning,
 } from "@/lib/drone/events";
 import type { Streams } from "@/lib/drone/streams";
 
@@ -35,6 +38,12 @@ export type DroneSnapshot = {
   yawDeadband: number | null;
   /** Su quale canale arriva ogni comando: null finché il drone non lo dice. */
   channelMap: ChannelMap | null;
+  /** P e rate di ogni asse: null finché il drone non li dice. */
+  tuning: Tuning | null;
+  /** La registrazione nella RAM del drone: null finché non la dice. */
+  blackboxStatus: BlackboxStatusEvent | null;
+  /** Lo scaricamento nel backend; quello finito resta anche a drone staccato. */
+  blackboxDownload: BlackboxDownloadEvent | null;
   /** Le frequenze scelte nel backend: null finché non le abbiamo lette. */
   streams: Streams | null;
   logs: readonly LogEntry[];
@@ -43,7 +52,7 @@ export type DroneSnapshot = {
 /** Le impostazioni salvate nel drone, come stanno nello snapshot. */
 export type DroneConfig = Pick<
   DroneSnapshot,
-  "alignment" | "deadband" | "yawDeadband" | "channelMap"
+  "alignment" | "deadband" | "yawDeadband" | "channelMap" | "tuning"
 >;
 
 /** La mappa dei canali, o quella di default finché il drone non la dice. */
@@ -73,12 +82,15 @@ const NO_TELEMETRY = {
   deadband: null,
   yawDeadband: null,
   channelMap: null,
+  tuning: null,
+  blackboxStatus: null,
 } satisfies Partial<DroneSnapshot>;
 
 export const INITIAL_SNAPSHOT: DroneSnapshot = {
   socket: "connecting",
   link: CLOSED_LINK,
   ...NO_TELEMETRY,
+  blackboxDownload: null,
   streams: null,
   logs: [],
 };
@@ -134,7 +146,11 @@ export class DroneStore {
         this.update(
           event.mode === this.snapshot.link.mode
             ? { link: event }
-            : { link: event, ...NO_TELEMETRY }
+            : {
+                link: event,
+                ...NO_TELEMETRY,
+                blackboxDownload: finishedDownload(this.snapshot),
+              }
         );
         break;
 
@@ -164,12 +180,21 @@ export class DroneStore {
         this.appendLog(event);
         break;
 
+      case "blackbox_status":
+        this.update({ blackboxStatus: event });
+        break;
+
+      case "blackbox_download":
+        this.update({ blackboxDownload: event });
+        break;
+
       case "config":
         this.applyConfig({
           alignment: event.alignment,
           deadband: event.deadband,
           yawDeadband: event.yaw_deadband,
           channelMap: event.channel_map,
+          tuning: event.tuning,
         });
         break;
     }
@@ -182,7 +207,13 @@ export class DroneStore {
     }
 
     // Senza backend non sappiamo com'è messo il drone: lo diamo per chiuso.
-    this.update({ socket, link: CLOSED_LINK, ...NO_TELEMETRY, streams: null });
+    this.update({
+      socket,
+      link: CLOSED_LINK,
+      ...NO_TELEMETRY,
+      blackboxDownload: null,
+      streams: null,
+    });
   }
 
   /** Anche solo una parte: dopo un salvataggio, senza aspettare il drone. */
@@ -217,6 +248,17 @@ export class DroneStore {
       this.listeners.forEach((listener) => listener());
     });
   }
+}
+
+// Il backend butta lo scaricamento a metà quando il drone si stacca; quello
+// finito lo tiene.
+function finishedDownload(
+  snapshot: DroneSnapshot
+): BlackboxDownloadEvent | null {
+  const download = snapshot.blackboxDownload;
+  return download !== null && download.received === download.total
+    ? download
+    : null;
 }
 
 /** Uno per tutta la pagina: c'è un solo drone. */
