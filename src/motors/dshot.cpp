@@ -28,6 +28,7 @@ Dshot::Dshot(uint8_t pin, DshotSpeed speed) : pin(pin) {
 bool Dshot::begin() {
   if (!supported)
     return false;
+
   return rmtInit(pin, RMT_TX_MODE, RMT_MEM_NUM_BLOCKS_1, RMT_FREQ_HZ);
 }
 
@@ -60,10 +61,14 @@ void Dshot::buildRmtSymbols(uint16_t frame, rmt_data_t symbols[16]) const {
 }
 
 void Dshot::send(uint16_t value, bool telemetry) {
-  rmt_data_t symbols[16];
+  // Il frame precedente (27-53 us) sta ancora uscendo: si salta questo,
+  // invece di aspettare o di cambiare i simboli mentre l'RMT li legge.
+  if (!rmtTransmitCompleted(pin))
+    return;
+
   uint16_t frame = buildFrame(value, telemetry);
   buildRmtSymbols(frame, symbols);
-  rmtWrite(pin, symbols, 16, 1); // dura 27-53 us, timeout 1 ms
+  rmtWriteAsync(pin, symbols, 16); // torna subito, l'RMT trasmette da solo
 }
 
 void Dshot::stop() { send(0, false); }
@@ -73,6 +78,7 @@ void Dshot::setThrottle(uint16_t throttle) {
     stop();
     return;
   }
+
   if (throttle > THROTTLE_MAX)
     throttle = THROTTLE_MAX;
 

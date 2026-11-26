@@ -102,13 +102,17 @@ private:
   // L'ESC esegue un comando solo se lo riceve più volte di fila.
   static constexpr int COMMAND_REPEATS = 10;
 
-  // Manda un frame con il valore DShot indicato (0..2047).
+  // Manda un frame con il valore DShot indicato (0..2047), senza aspettare
+  // che sia uscito: i 4 motori trasmettono in parallelo.
   void send(uint16_t value, bool telemetry);
 
   // Manda un comando COMMAND_REPEATS volte, uno ogni ms (bloccante, ~10 ms).
   void sendCommand(uint8_t command);
 
   uint8_t pin;
+  // L'ultimo frame: l'RMT lo legge mentre trasmette, quindi non può stare
+  // sullo stack di send().
+  rmt_data_t symbols[16];
   bool supported = false; // false se la velocità non è implementata
   uint16_t bitTicks = 0;
   uint16_t t1hTicks = 0;
