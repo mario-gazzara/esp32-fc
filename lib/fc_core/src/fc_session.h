@@ -25,6 +25,12 @@ namespace fcp {
 //   - SET_DEADBAND funziona allo stesso modo (takeDeadband), con entrambi i
 //     valori entro MAX_DEADBAND.
 //   - Anche SET_CHANNEL_MAP (takeChannelMap), se isValidChannelMap.
+//   - E SET_MOTOR_DIRECTION (takeMotorDirection), con motore sotto MOTORS e
+//     reversed 0 o 1.
+//   - E SET_TUNING (takeTuning), se isValidTuning.
+//   - E BLACKBOX_READ (takeBlackboxRead), con almeno un campione chiesto.
+//     Una richiesta nuova sostituisce quella non ancora ritirata.
+//   - E CALIBRATE_GYRO (takeGyroCalibration), senza payload.
 class Session {
 public:
   static constexpr uint32_t TIMEOUT_US = 3000000; // 3 secondi
@@ -56,6 +62,18 @@ public:
   // Come takeAlignment, per la mappa dei canali.
   bool takeChannelMap(ChannelMapMsg &channelMap);
 
+  // Come takeAlignment, per il verso di un motore.
+  bool takeMotorDirection(MotorDirectionMsg &direction);
+
+  // Come takeAlignment, per PID e rate degli assi.
+  bool takeTuning(TuningMsg &tuning);
+
+  // Come takeAlignment, per i campioni della registrazione da mandare.
+  bool takeBlackboxRead(BlackboxReadMsg &read);
+
+  // true una volta sola per ogni CALIBRATE_GYRO arrivato.
+  bool takeGyroCalibration();
+
 private:
   void disconnect();
 
@@ -71,6 +89,17 @@ private:
 
   bool hasChannelMap = false;
   ChannelMapMsg requestedChannelMap{};
+
+  bool hasMotorDirection = false;
+  MotorDirectionMsg requestedMotorDirection{0, 0};
+
+  bool hasTuning = false;
+  TuningMsg requestedTuning{};
+
+  bool hasBlackboxRead = false;
+  BlackboxReadMsg requestedBlackboxRead{0, 0, 0};
+
+  bool hasGyroCalibration = false;
 };
 
 } // namespace fcp

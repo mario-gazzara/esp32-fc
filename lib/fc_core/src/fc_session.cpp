@@ -60,6 +60,46 @@ Session::Reply Session::handleFrame(uint8_t type, const uint8_t *payload,
     return Reply::None;
   }
 
+  case SET_MOTOR_DIRECTION: {
+    MotorDirectionMsg msg;
+    if (!connected || !decodeSetMotorDirection(payload, length, msg) ||
+        msg.motor >= MOTORS || msg.reversed > 1)
+      return Reply::None;
+
+    hasMotorDirection = true;
+    requestedMotorDirection = msg;
+    return Reply::None;
+  }
+
+  case SET_TUNING: {
+    TuningMsg msg;
+    if (!connected || !decodeSetTuning(payload, length, msg) ||
+        !isValidTuning(msg))
+      return Reply::None;
+
+    hasTuning = true;
+    requestedTuning = msg;
+    return Reply::None;
+  }
+
+  case BLACKBOX_READ: {
+    BlackboxReadMsg msg;
+    if (!connected || !decodeBlackboxRead(payload, length, msg) ||
+        msg.count == 0)
+      return Reply::None;
+
+    hasBlackboxRead = true;
+    requestedBlackboxRead = msg;
+    return Reply::None;
+  }
+
+  case CALIBRATE_GYRO:
+    if (!connected || !decodeCalibrateGyro(payload, length))
+      return Reply::None;
+
+    hasGyroCalibration = true;
+    return Reply::None;
+
   default:
     // Tipo che non conosciamo (magari di una versione più nuova): ignorato.
     return Reply::None;
@@ -93,6 +133,41 @@ bool Session::takeChannelMap(ChannelMapMsg &channelMap) {
   return true;
 }
 
+bool Session::takeMotorDirection(MotorDirectionMsg &direction) {
+  if (!hasMotorDirection)
+    return false;
+
+  hasMotorDirection = false;
+  direction = requestedMotorDirection;
+  return true;
+}
+
+bool Session::takeTuning(TuningMsg &tuning) {
+  if (!hasTuning)
+    return false;
+
+  hasTuning = false;
+  tuning = requestedTuning;
+  return true;
+}
+
+bool Session::takeBlackboxRead(BlackboxReadMsg &read) {
+  if (!hasBlackboxRead)
+    return false;
+
+  hasBlackboxRead = false;
+  read = requestedBlackboxRead;
+  return true;
+}
+
+bool Session::takeGyroCalibration() {
+  if (!hasGyroCalibration)
+    return false;
+
+  hasGyroCalibration = false;
+  return true;
+}
+
 void Session::update(uint32_t nowUs) {
   // Sottrazione tra unsigned: funziona anche quando micros() riparte da zero,
   // come in Interval.
@@ -103,6 +178,7 @@ void Session::update(uint32_t nowUs) {
 void Session::disconnect() {
   connected = false;
   streams = SetStreamsMsg{0, 0};
+  hasBlackboxRead = false; // nessuno a cui mandare i campioni
 }
 
 } // namespace fcp

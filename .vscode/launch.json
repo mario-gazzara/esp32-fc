@@ -53,6 +53,17 @@
             "preLaunchTask": "build host tests"
         },
         {
+            "name": "Debug host tests pid (doctest)",
+            "type": "cppdbg",
+            "request": "launch",
+            "program": "${workspaceFolder}/test_host/build/pid_tests",
+            "args": [],
+            "cwd": "${workspaceFolder}/test_host",
+            "stopAtEntry": false,
+            "MIMode": "lldb",
+            "preLaunchTask": "build host tests"
+        },
+        {
             "type": "platformio-debug",
             "request": "launch",
             "name": "PIO Debug",

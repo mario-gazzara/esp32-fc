@@ -50,6 +50,19 @@ TEST_SUITE("decodeSample") {
     CHECK(raw.gyro.z == 0);
   }
 
+  TEST_CASE("solo gyro: 6 byte da 0x43, come nella misura completa") {
+    const uint8_t sample[SAMPLE_BYTES] = {1, 2, 3, 4, 5, 6, 0xAA, 0xBB,
+                                          0x07, 0x08, 0xF6, 0x5C, 0x80, 0x00};
+    RawVec3 gyro = decodeGyro(&sample[8]);
+    RawSample raw = decodeSample(sample);
+    CHECK(gyro.x == 0x0708);
+    CHECK(gyro.y == -2468);
+    CHECK(gyro.z == -32768);
+    CHECK(gyro.x == raw.gyro.x);
+    CHECK(gyro.y == raw.gyro.y);
+    CHECK(gyro.z == raw.gyro.z);
+  }
+
   TEST_CASE("la temperatura non cambia accel e gyro") {
     uint8_t a[SAMPLE_BYTES] = {1, 2, 3, 4, 5, 6, 0x00, 0x00, 7, 8, 9, 10, 11, 12};
     uint8_t b[SAMPLE_BYTES] = {1, 2, 3, 4, 5, 6, 0xFF, 0xFF, 7, 8, 9, 10, 11, 12};
@@ -139,6 +152,31 @@ TEST_SUITE("GyroCalibration") {
     CHECK(g.x == doctest::Approx(0.0));
     CHECK(g.y == doctest::Approx(0.0));
     CHECK(g.z == doctest::Approx(0.0));
+  }
+
+  TEST_CASE("deviazione: 0 senza letture e con letture tutte uguali") {
+    GyroCalibration cal;
+    CHECK(cal.computeDeviationDps() == 0.0f);
+    for (int i = 0; i < 2000; i++)
+      cal.add(rawWithGyro(-250, 120, 70)); // un offset grande non conta
+    CHECK(cal.computeDeviationDps() == doctest::Approx(0.0));
+  }
+
+  TEST_CASE("deviazione: quella dell'asse che si muove di più, in °/s") {
+    GyroCalibration cal;
+    for (int i = 0; i < 2000; i++) {
+      int16_t swing = i % 2 == 0 ? 16 : -16; // ±1 °/s circa sullo yaw
+      cal.add(rawWithGyro(100 + 3 * (i % 2), -40, 100 + swing));
+    }
+    CHECK(cal.computeDeviationDps() == doctest::Approx(16.0 / 16.4));
+    CHECK(cal.computeOffsetDps().z == doctest::Approx(100.0 / 16.4));
+  }
+
+  TEST_CASE("deviazione: 2000 letture a fondo scala non vanno in overflow") {
+    GyroCalibration cal;
+    for (int i = 0; i < 2000; i++)
+      cal.add(rawWithGyro(i % 2 == 0 ? 32767 : -32768, 0, 0));
+    CHECK(cal.computeDeviationDps() == doctest::Approx(32767.5 / 16.4));
   }
 }
 

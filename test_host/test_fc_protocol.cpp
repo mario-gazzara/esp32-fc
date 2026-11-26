@@ -5,6 +5,7 @@
 #define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include "doctest.h"
 
+#include <cmath>
 #include <cstring>
 #include <string>
 
@@ -34,6 +35,27 @@ int feedAll(FrameParser &parser, const uint8_t *data, size_t length) {
     if (parser.feed(data[i]))
       frames++;
   return frames;
+}
+
+// I valori del vettore set_tuning.
+const TuningMsg TUNING{{1.5f, 20.0f, 0.015625f, 670},
+                       {1.75f, 21.0f, 0.0234375f, 600},
+                       {1.5f, 20.0f, 0.0f, 400}};
+
+// Un campione di BLACKBOX_SAMPLES.
+BlackboxSample sampleFrom(const float *values) {
+  BlackboxSample sample{};
+  sample.timeUs = uint32_t(values[0]);
+
+  BlackboxAxis *axes[] = {&sample.roll, &sample.pitch, &sample.yaw};
+  for (int a = 0; a < 3; a++) {
+    const float *v = values + 1 + a * 5;
+    *axes[a] = {v[0], v[1], v[2], v[3], v[4]};
+  }
+
+  for (int m = 0; m < MOTORS; m++)
+    sample.motors[m] = values[16 + m];
+  return sample;
 }
 
 } // namespace
@@ -73,15 +95,27 @@ TEST_SUITE("codifica") {
 
   TEST_CASE("SET_CHANNEL_MAP") {
     uint8_t out[MAX_FRAME];
-    ChannelMapMsg msg{1, 2, 0, 3, 4};
+    ChannelMapMsg msg{1, 2, 0, 3, 4, 5};
     checkMatchesVector("set_channel_map_taer", out,
                        encodeSetChannelMap(msg, out));
   }
 
+  TEST_CASE("SET_MOTOR_DIRECTION") {
+    uint8_t out[MAX_FRAME];
+    MotorDirectionMsg msg{1, 1};
+    checkMatchesVector("set_motor_direction_1_reversed", out,
+                       encodeSetMotorDirection(msg, out));
+  }
+
+  TEST_CASE("SET_TUNING") {
+    uint8_t out[MAX_FRAME];
+    checkMatchesVector("set_tuning", out, encodeSetTuning(TUNING, out));
+  }
+
   TEST_CASE("CONFIG") {
     uint8_t out[MAX_FRAME];
-    ConfigMsg msg{3, 5, 10, {0, 1, 2, 3, 4}};
-    checkMatchesVector("config_3_5_10_aetr", out,
+    ConfigMsg msg{3, 5, 10, {0, 1, 2, 3, 4, 5}, TUNING};
+    checkMatchesVector("config_3_5_10_aetr_tuning", out,
                        encodeConfig(msg, out));
   }
 
@@ -115,6 +149,47 @@ TEST_SUITE("codifica") {
     uint8_t out[MAX_FRAME];
     BatteryMsg msg{24350, 2213};
     checkMatchesVector("battery", out, encodeBattery(msg, out));
+  }
+
+  TEST_CASE("BLACKBOX_STATUS") {
+    uint8_t out[MAX_FRAME];
+    BlackboxStatusMsg msg{7, 3650, 4095, 1000, 0};
+    checkMatchesVector("blackbox_status", out,
+                       encodeBlackboxStatus(msg, out));
+  }
+
+  TEST_CASE("BLACKBOX_READ") {
+    uint8_t out[MAX_FRAME];
+    BlackboxReadMsg msg{7, 100, 250};
+    checkMatchesVector("blackbox_read", out, encodeBlackboxRead(msg, out));
+  }
+
+  TEST_CASE("CALIBRATE_GYRO") {
+    uint8_t out[MAX_FRAME];
+    checkMatchesVector("calibrate_gyro", out, encodeCalibrateGyro(out));
+  }
+
+  TEST_CASE("BLACKBOX_DATA: campioni codificati, fuori scala al limite") {
+    uint8_t samples[2][BLACKBOX_SAMPLE_LEN];
+    encodeBlackboxSample(sampleFrom(BLACKBOX_SAMPLES[0]), samples[0]);
+    encodeBlackboxSample(sampleFrom(BLACKBOX_SAMPLES[1]), samples[1]);
+    const uint8_t *pointers[] = {samples[0], samples[1]};
+
+    uint8_t out[MAX_FRAME];
+    checkMatchesVector("blackbox_data", out,
+                       encodeBlackboxData(7, 100, pointers, 2, out));
+  }
+
+  TEST_CASE("BLACKBOX_DATA: al massimo 5 campioni per frame") {
+    uint8_t sample[BLACKBOX_SAMPLE_LEN] = {};
+    const uint8_t *pointers[6] = {sample, sample, sample,
+                                  sample, sample, sample};
+
+    uint8_t out[MAX_FRAME];
+    size_t length = encodeBlackboxData(7, 0, pointers, 6, out);
+    CHECK(out[3 + 4] == BLACKBOX_SAMPLES_PER_FRAME);
+    CHECK(length == OVERHEAD + 5 + 5 * BLACKBOX_SAMPLE_LEN);
+    CHECK(length <= MAX_FRAME);
   }
 
   TEST_CASE("LOG con un carattere UTF-8 di 2 byte") {
@@ -276,6 +351,68 @@ TEST_SUITE("decodifica") {
     CHECK_FALSE(decodeSetDeadband(three, 3, msg));
   }
 
+  TEST_CASE("SET_MOTOR_DIRECTION dal frame di riferimento") {
+    uint8_t frame[MAX_FRAME];
+    size_t length = vectorBytes("set_motor_direction_1_reversed", frame);
+    FrameParser parser;
+    REQUIRE(feedAll(parser, frame, length) == 1);
+
+    MotorDirectionMsg msg{0, 0};
+    CHECK(decodeSetMotorDirection(parser.getPayload(), parser.getLength(),
+                                  msg));
+    CHECK(msg.motor == 1);
+    CHECK(msg.reversed == 1);
+
+    const uint8_t three[3] = {1, 2, 3};
+    CHECK_FALSE(decodeSetMotorDirection(three, 1, msg));
+    CHECK_FALSE(decodeSetMotorDirection(three, 3, msg));
+  }
+
+  TEST_CASE("SET_TUNING dal frame di riferimento") {
+    uint8_t frame[MAX_FRAME];
+    size_t length = vectorBytes("set_tuning", frame);
+    FrameParser parser;
+    REQUIRE(feedAll(parser, frame, length) == 1);
+
+    TuningMsg msg{};
+    CHECK(decodeSetTuning(parser.getPayload(), parser.getLength(), msg));
+    // Valori esatti in float: si possono confrontare con ==.
+    CHECK(msg.roll.p == 1.5f);
+    CHECK(msg.roll.i == 20.0f);
+    CHECK(msg.roll.d == 0.015625f);
+    CHECK(msg.roll.rate == 670);
+    CHECK(msg.pitch.p == 1.75f);
+    CHECK(msg.pitch.i == 21.0f);
+    CHECK(msg.pitch.d == 0.0234375f);
+    CHECK(msg.pitch.rate == 600);
+    CHECK(msg.yaw.p == 1.5f);
+    CHECK(msg.yaw.i == 20.0f);
+    CHECK(msg.yaw.d == 0.0f);
+    CHECK(msg.yaw.rate == 400);
+
+    const uint8_t buffer[43] = {};
+    CHECK_FALSE(decodeSetTuning(buffer, 41, msg));
+    CHECK_FALSE(decodeSetTuning(buffer, 43, msg));
+  }
+
+  TEST_CASE("isValidTuning: P fino a 10, I a 100, D a 0.2, rate a 2000") {
+    const AxisTuningMsg ok{1.5f, 20.0f, 0.015625f, 670};
+    const AxisTuningMsg top{MAX_P, MAX_I, MAX_D, MAX_RATE};
+    const AxisTuningMsg zero{0.0f, 0.0f, 0.0f, 0};
+    CHECK(isValidTuning(TUNING));
+    CHECK(isValidTuning({top, zero, top}));
+
+    const AxisTuningMsg wrong[] = {
+        {10.01f, 20.0f, 0.015625f, 670}, {1.5f, 100.1f, 0.015625f, 670},
+        {1.5f, 20.0f, 0.201f, 670},      {1.5f, 20.0f, 0.015625f, 2001},
+        {-0.01f, 20.0f, 0.015625f, 670}, {1.5f, -1.0f, 0.015625f, 670},
+        {1.5f, 20.0f, NAN, 670},         {INFINITY, 20.0f, 0.015625f, 670},
+    };
+    for (const AxisTuningMsg &axis : wrong) {
+      CHECK_FALSE(isValidTuning({ok, axis, ok}));
+    }
+  }
+
   TEST_CASE("SET_CHANNEL_MAP dal frame di riferimento") {
     uint8_t frame[MAX_FRAME];
     size_t length = vectorBytes("set_channel_map_taer", frame);
@@ -290,18 +427,48 @@ TEST_SUITE("decodifica") {
     CHECK(msg.throttle == 0);
     CHECK(msg.yaw == 3);
     CHECK(msg.arm == 4);
+    CHECK(msg.record == 5);
 
-    const uint8_t six[6] = {0, 1, 2, 3, 4, 5};
-    CHECK_FALSE(decodeSetChannelMap(six, 4, msg));
-    CHECK_FALSE(decodeSetChannelMap(six, 6, msg));
+    const uint8_t seven[7] = {0, 1, 2, 3, 4, 5, 6};
+    CHECK_FALSE(decodeSetChannelMap(seven, 5, msg));
+    CHECK_FALSE(decodeSetChannelMap(seven, 7, msg));
   }
 
   TEST_CASE("mappa canali valida solo con canali esistenti e diversi") {
-    CHECK(isValidChannelMap({0, 1, 2, 3, 4}));
-    CHECK(isValidChannelMap({1, 2, 0, 3, 15}));
-    CHECK_FALSE(isValidChannelMap({0, 1, 2, 3, 0}));
-    CHECK_FALSE(isValidChannelMap({0, 1, 2, 2, 4}));
-    CHECK_FALSE(isValidChannelMap({0, 1, 2, 3, 16}));
+    CHECK(isValidChannelMap({0, 1, 2, 3, 4, 5}));
+    CHECK(isValidChannelMap({1, 2, 0, 3, 15, 14}));
+    CHECK_FALSE(isValidChannelMap({0, 1, 2, 3, 0, 5}));
+    CHECK_FALSE(isValidChannelMap({0, 1, 2, 2, 4, 5}));
+    CHECK_FALSE(isValidChannelMap({0, 1, 2, 3, 4, 4}));
+    CHECK_FALSE(isValidChannelMap({0, 1, 2, 3, 16, 5}));
+    CHECK_FALSE(isValidChannelMap({0, 1, 2, 3, 4, 16}));
+  }
+
+  TEST_CASE("BLACKBOX_READ dal frame di riferimento") {
+    uint8_t frame[MAX_FRAME];
+    size_t length = vectorBytes("blackbox_read", frame);
+    FrameParser parser;
+    REQUIRE(feedAll(parser, frame, length) == 1);
+
+    BlackboxReadMsg msg{};
+    CHECK(decodeBlackboxRead(parser.getPayload(), parser.getLength(), msg));
+    CHECK(msg.id == 7);
+    CHECK(msg.first == 100);
+    CHECK(msg.count == 250);
+
+    CHECK_FALSE(decodeBlackboxRead(frame + 3, 5, msg));
+    CHECK_FALSE(decodeBlackboxRead(frame + 3, 7, msg));
+  }
+
+  TEST_CASE("CALIBRATE_GYRO dal frame di riferimento") {
+    uint8_t frame[MAX_FRAME];
+    size_t length = vectorBytes("calibrate_gyro", frame);
+    FrameParser parser;
+    REQUIRE(feedAll(parser, frame, length) == 1);
+
+    CHECK(parser.getType() == CALIBRATE_GYRO);
+    CHECK(decodeCalibrateGyro(parser.getPayload(), parser.getLength()));
+    CHECK_FALSE(decodeCalibrateGyro(frame + 3, 1));
   }
 
   TEST_CASE("lunghezza sbagliata -> false") {
@@ -477,6 +644,63 @@ TEST_SUITE("sessione") {
     CHECK_FALSE(session.takeDeadband(msg));
   }
 
+  TEST_CASE("SET_MOTOR_DIRECTION senza HELLO viene ignorato") {
+    Session session;
+    deliver(session, "set_motor_direction_1_reversed", 1000);
+    MotorDirectionMsg msg{0, 0};
+    CHECK_FALSE(session.takeMotorDirection(msg));
+  }
+
+  TEST_CASE("SET_MOTOR_DIRECTION dopo HELLO si ritira una volta sola") {
+    Session session;
+    deliver(session, "hello_v1", 1000);
+    deliver(session, "set_motor_direction_1_reversed", 2000);
+
+    MotorDirectionMsg msg{0, 0};
+    CHECK(session.takeMotorDirection(msg));
+    CHECK(msg.motor == 1);
+    CHECK(msg.reversed == 1);
+    CHECK_FALSE(session.takeMotorDirection(msg));
+  }
+
+  TEST_CASE("SET_MOTOR_DIRECTION fuori scala viene ignorato") {
+    Session session;
+    deliver(session, "hello_v1", 1000);
+    deliver(session, "set_motor_direction_4", 2000);
+    deliver(session, "set_motor_direction_reversed_2", 3000);
+    MotorDirectionMsg msg{0, 0};
+    CHECK_FALSE(session.takeMotorDirection(msg));
+  }
+
+  TEST_CASE("SET_TUNING senza HELLO viene ignorato") {
+    Session session;
+    deliver(session, "set_tuning", 1000);
+    TuningMsg msg{};
+    CHECK_FALSE(session.takeTuning(msg));
+  }
+
+  TEST_CASE("SET_TUNING dopo HELLO si ritira una volta sola") {
+    Session session;
+    deliver(session, "hello_v1", 1000);
+    deliver(session, "set_tuning", 2000);
+
+    TuningMsg msg{};
+    CHECK(session.takeTuning(msg));
+    CHECK(msg.pitch.p == 1.75f);
+    CHECK(msg.yaw.rate == 400);
+    CHECK_FALSE(session.takeTuning(msg));
+  }
+
+  TEST_CASE("SET_TUNING fuori scala viene ignorato") {
+    Session session;
+    deliver(session, "hello_v1", 1000);
+    deliver(session, "set_tuning_p_11", 2000);
+    deliver(session, "set_tuning_d_nan", 3000);
+    deliver(session, "set_tuning_rate_2001", 4000);
+    TuningMsg msg{};
+    CHECK_FALSE(session.takeTuning(msg));
+  }
+
   TEST_CASE("SET_CHANNEL_MAP senza HELLO viene ignorato") {
     Session session;
     deliver(session, "set_channel_map_taer", 1000);
@@ -493,6 +717,7 @@ TEST_SUITE("sessione") {
     CHECK(session.takeChannelMap(msg));
     CHECK(msg.throttle == 0);
     CHECK(msg.arm == 4);
+    CHECK(msg.record == 5);
     CHECK_FALSE(session.takeChannelMap(msg));
   }
 
@@ -503,5 +728,68 @@ TEST_SUITE("sessione") {
     deliver(session, "set_channel_map_16", 3000);
     ChannelMapMsg msg{};
     CHECK_FALSE(session.takeChannelMap(msg));
+  }
+
+  TEST_CASE("CALIBRATE_GYRO senza HELLO viene ignorato") {
+    Session session;
+    deliver(session, "calibrate_gyro", 1000);
+    CHECK_FALSE(session.takeGyroCalibration());
+  }
+
+  TEST_CASE("CALIBRATE_GYRO dopo HELLO si ritira una volta sola") {
+    Session session;
+    deliver(session, "hello_v1", 1000);
+    deliver(session, "calibrate_gyro", 2000);
+
+    CHECK(session.takeGyroCalibration());
+    CHECK_FALSE(session.takeGyroCalibration());
+  }
+
+  TEST_CASE("CALIBRATE_GYRO con un byte di troppo viene ignorato") {
+    Session session;
+    deliver(session, "hello_v1", 1000);
+    deliver(session, "calibrate_gyro_1_byte", 2000);
+    CHECK_FALSE(session.takeGyroCalibration());
+  }
+
+  TEST_CASE("BLACKBOX_READ senza HELLO viene ignorato") {
+    Session session;
+    deliver(session, "blackbox_read", 1000);
+    BlackboxReadMsg msg{};
+    CHECK_FALSE(session.takeBlackboxRead(msg));
+  }
+
+  TEST_CASE("BLACKBOX_READ dopo HELLO si ritira una volta sola") {
+    Session session;
+    deliver(session, "hello_v1", 1000);
+    deliver(session, "blackbox_read", 2000);
+
+    BlackboxReadMsg msg{};
+    CHECK(session.takeBlackboxRead(msg));
+    CHECK(msg.first == 100);
+    CHECK(msg.count == 250);
+    CHECK_FALSE(session.takeBlackboxRead(msg));
+  }
+
+  TEST_CASE("BLACKBOX_READ di zero campioni viene ignorato") {
+    Session session;
+    deliver(session, "hello_v1", 1000);
+
+    uint8_t frame[MAX_FRAME];
+    encodeBlackboxRead({7, 100, 0}, frame);
+    session.handleFrame(frame[2], frame + 3, frame[1], 2000);
+
+    BlackboxReadMsg msg{};
+    CHECK_FALSE(session.takeBlackboxRead(msg));
+  }
+
+  TEST_CASE("BLACKBOX_READ si dimentica se l'interfaccia sparisce") {
+    Session session;
+    deliver(session, "hello_v1", 1000);
+    deliver(session, "blackbox_read", 2000);
+    session.update(1000 + Session::TIMEOUT_US);
+
+    BlackboxReadMsg msg{};
+    CHECK_FALSE(session.takeBlackboxRead(msg));
   }
 }

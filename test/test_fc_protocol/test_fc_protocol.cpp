@@ -3,6 +3,7 @@
 // Stessi casi dei test doctest in test_host/test_fc_protocol.cpp.
 #include <unity.h>
 
+#include <cmath>
 #include <cstring>
 
 #include "fc_protocol.h"
@@ -31,6 +32,27 @@ static int feedAll(FrameParser &parser, const uint8_t *data,
     if (parser.feed(data[i]))
       frames++;
   return frames;
+}
+
+// I valori del vettore set_tuning.
+static const TuningMsg TUNING{{1.5f, 20.0f, 0.015625f, 670},
+                              {1.75f, 21.0f, 0.0234375f, 600},
+                              {1.5f, 20.0f, 0.0f, 400}};
+
+// Un campione di BLACKBOX_SAMPLES.
+static BlackboxSample sampleFrom(const float *values) {
+  BlackboxSample sample{};
+  sample.timeUs = uint32_t(values[0]);
+
+  BlackboxAxis *axes[] = {&sample.roll, &sample.pitch, &sample.yaw};
+  for (int a = 0; a < 3; a++) {
+    const float *v = values + 1 + a * 5;
+    *axes[a] = {v[0], v[1], v[2], v[3], v[4]};
+  }
+
+  for (int m = 0; m < MOTORS; m++)
+    sample.motors[m] = values[16 + m];
+  return sample;
 }
 
 // ---------- crc8 ----------
@@ -68,15 +90,28 @@ void test_encode_set_deadband() {
 
 void test_encode_set_channel_map() {
   uint8_t out[MAX_FRAME];
-  ChannelMapMsg msg{1, 2, 0, 3, 4};
+  ChannelMapMsg msg{1, 2, 0, 3, 4, 5};
   assertMatchesVector("set_channel_map_taer", out,
                       encodeSetChannelMap(msg, out));
 }
 
+void test_encode_set_motor_direction() {
+  uint8_t out[MAX_FRAME];
+  MotorDirectionMsg msg{1, 1};
+  assertMatchesVector("set_motor_direction_1_reversed", out,
+                      encodeSetMotorDirection(msg, out));
+}
+
+void test_encode_set_tuning() {
+  uint8_t out[MAX_FRAME];
+  assertMatchesVector("set_tuning", out, encodeSetTuning(TUNING, out));
+}
+
 void test_encode_config() {
   uint8_t out[MAX_FRAME];
-  ConfigMsg msg{3, 5, 10, {0, 1, 2, 3, 4}};
-  assertMatchesVector("config_3_5_10_aetr", out, encodeConfig(msg, out));
+  ConfigMsg msg{3, 5, 10, {0, 1, 2, 3, 4, 5}, TUNING};
+  assertMatchesVector("config_3_5_10_aetr_tuning", out,
+                      encodeConfig(msg, out));
 }
 
 void test_encode_info() {
@@ -109,6 +144,47 @@ void test_encode_battery() {
   uint8_t out[MAX_FRAME];
   BatteryMsg msg{24350, 2213};
   assertMatchesVector("battery", out, encodeBattery(msg, out));
+}
+
+void test_encode_blackbox_status() {
+  uint8_t out[MAX_FRAME];
+  BlackboxStatusMsg msg{7, 3650, 4095, 1000, 0};
+  assertMatchesVector("blackbox_status", out, encodeBlackboxStatus(msg, out));
+}
+
+void test_encode_blackbox_read() {
+  uint8_t out[MAX_FRAME];
+  BlackboxReadMsg msg{7, 100, 250};
+  assertMatchesVector("blackbox_read", out, encodeBlackboxRead(msg, out));
+}
+
+void test_encode_calibrate_gyro() {
+  uint8_t out[MAX_FRAME];
+  assertMatchesVector("calibrate_gyro", out, encodeCalibrateGyro(out));
+}
+
+void test_encode_blackbox_data() {
+  // Fuori scala al limite: vedi BLACKBOX_SAMPLES.
+  uint8_t samples[2][BLACKBOX_SAMPLE_LEN];
+  encodeBlackboxSample(sampleFrom(BLACKBOX_SAMPLES[0]), samples[0]);
+  encodeBlackboxSample(sampleFrom(BLACKBOX_SAMPLES[1]), samples[1]);
+  const uint8_t *pointers[] = {samples[0], samples[1]};
+
+  uint8_t out[MAX_FRAME];
+  assertMatchesVector("blackbox_data", out,
+                      encodeBlackboxData(7, 100, pointers, 2, out));
+}
+
+void test_encode_blackbox_data_at_most_5_samples() {
+  uint8_t sample[BLACKBOX_SAMPLE_LEN] = {};
+  const uint8_t *pointers[6] = {sample, sample, sample,
+                                sample, sample, sample};
+
+  uint8_t out[MAX_FRAME];
+  size_t length = encodeBlackboxData(7, 0, pointers, 6, out);
+  TEST_ASSERT_EQUAL_UINT8(BLACKBOX_SAMPLES_PER_FRAME, out[3 + 4]);
+  TEST_ASSERT_EQUAL(OVERHEAD + 5 + 5 * BLACKBOX_SAMPLE_LEN, length);
+  TEST_ASSERT_TRUE(length <= MAX_FRAME);
 }
 
 void test_encode_log_utf8() {
@@ -282,6 +358,69 @@ void test_decode_set_deadband() {
   TEST_ASSERT_FALSE(decodeSetDeadband(three, 3, msg));
 }
 
+void test_decode_set_motor_direction() {
+  uint8_t frame[MAX_FRAME];
+  size_t length = vectorBytes("set_motor_direction_1_reversed", frame);
+  FrameParser parser;
+  TEST_ASSERT_EQUAL(1, feedAll(parser, frame, length));
+
+  MotorDirectionMsg msg{0, 0};
+  TEST_ASSERT_TRUE(decodeSetMotorDirection(parser.getPayload(),
+                                           parser.getLength(), msg));
+  TEST_ASSERT_EQUAL_UINT8(1, msg.motor);
+  TEST_ASSERT_EQUAL_UINT8(1, msg.reversed);
+
+  const uint8_t three[3] = {1, 2, 3};
+  TEST_ASSERT_FALSE(decodeSetMotorDirection(three, 1, msg));
+  TEST_ASSERT_FALSE(decodeSetMotorDirection(three, 3, msg));
+}
+
+void test_decode_set_tuning() {
+  uint8_t frame[MAX_FRAME];
+  size_t length = vectorBytes("set_tuning", frame);
+  FrameParser parser;
+  TEST_ASSERT_EQUAL(1, feedAll(parser, frame, length));
+
+  TuningMsg msg{};
+  TEST_ASSERT_TRUE(
+      decodeSetTuning(parser.getPayload(), parser.getLength(), msg));
+  // Valori esatti in float: si possono confrontare con ==.
+  TEST_ASSERT_TRUE(msg.roll.p == 1.5f);
+  TEST_ASSERT_TRUE(msg.roll.i == 20.0f);
+  TEST_ASSERT_TRUE(msg.roll.d == 0.015625f);
+  TEST_ASSERT_EQUAL_UINT16(670, msg.roll.rate);
+  TEST_ASSERT_TRUE(msg.pitch.p == 1.75f);
+  TEST_ASSERT_TRUE(msg.pitch.i == 21.0f);
+  TEST_ASSERT_TRUE(msg.pitch.d == 0.0234375f);
+  TEST_ASSERT_EQUAL_UINT16(600, msg.pitch.rate);
+  TEST_ASSERT_TRUE(msg.yaw.p == 1.5f);
+  TEST_ASSERT_TRUE(msg.yaw.i == 20.0f);
+  TEST_ASSERT_TRUE(msg.yaw.d == 0.0f);
+  TEST_ASSERT_EQUAL_UINT16(400, msg.yaw.rate);
+
+  const uint8_t buffer[43] = {};
+  TEST_ASSERT_FALSE(decodeSetTuning(buffer, 41, msg));
+  TEST_ASSERT_FALSE(decodeSetTuning(buffer, 43, msg));
+}
+
+void test_is_valid_tuning() {
+  const AxisTuningMsg ok{1.5f, 20.0f, 0.015625f, 670};
+  const AxisTuningMsg top{MAX_P, MAX_I, MAX_D, MAX_RATE};
+  const AxisTuningMsg zero{0.0f, 0.0f, 0.0f, 0};
+  TEST_ASSERT_TRUE(isValidTuning(TUNING));
+  TEST_ASSERT_TRUE(isValidTuning({top, zero, top}));
+
+  const AxisTuningMsg wrong[] = {
+      {10.01f, 20.0f, 0.015625f, 670}, {1.5f, 100.1f, 0.015625f, 670},
+      {1.5f, 20.0f, 0.201f, 670},      {1.5f, 20.0f, 0.015625f, 2001},
+      {-0.01f, 20.0f, 0.015625f, 670}, {1.5f, -1.0f, 0.015625f, 670},
+      {1.5f, 20.0f, NAN, 670},         {INFINITY, 20.0f, 0.015625f, 670},
+  };
+  for (const AxisTuningMsg &axis : wrong) {
+    TEST_ASSERT_FALSE(isValidTuning({ok, axis, ok}));
+  }
+}
+
 void test_decode_set_channel_map() {
   uint8_t frame[MAX_FRAME];
   size_t length = vectorBytes("set_channel_map_taer", frame);
@@ -296,18 +435,50 @@ void test_decode_set_channel_map() {
   TEST_ASSERT_EQUAL_UINT8(0, msg.throttle);
   TEST_ASSERT_EQUAL_UINT8(3, msg.yaw);
   TEST_ASSERT_EQUAL_UINT8(4, msg.arm);
+  TEST_ASSERT_EQUAL_UINT8(5, msg.record);
 
-  const uint8_t six[6] = {0, 1, 2, 3, 4, 5};
-  TEST_ASSERT_FALSE(decodeSetChannelMap(six, 4, msg));
-  TEST_ASSERT_FALSE(decodeSetChannelMap(six, 6, msg));
+  const uint8_t seven[7] = {0, 1, 2, 3, 4, 5, 6};
+  TEST_ASSERT_FALSE(decodeSetChannelMap(seven, 5, msg));
+  TEST_ASSERT_FALSE(decodeSetChannelMap(seven, 7, msg));
 }
 
 void test_is_valid_channel_map() {
-  TEST_ASSERT_TRUE(isValidChannelMap({0, 1, 2, 3, 4}));
-  TEST_ASSERT_TRUE(isValidChannelMap({1, 2, 0, 3, 15}));
-  TEST_ASSERT_FALSE(isValidChannelMap({0, 1, 2, 3, 0}));  // doppio
-  TEST_ASSERT_FALSE(isValidChannelMap({0, 1, 2, 2, 4}));  // doppio
-  TEST_ASSERT_FALSE(isValidChannelMap({0, 1, 2, 3, 16})); // non esiste
+  TEST_ASSERT_TRUE(isValidChannelMap({0, 1, 2, 3, 4, 5}));
+  TEST_ASSERT_TRUE(isValidChannelMap({1, 2, 0, 3, 15, 14}));
+  TEST_ASSERT_FALSE(isValidChannelMap({0, 1, 2, 3, 0, 5}));  // doppio
+  TEST_ASSERT_FALSE(isValidChannelMap({0, 1, 2, 2, 4, 5}));  // doppio
+  TEST_ASSERT_FALSE(isValidChannelMap({0, 1, 2, 3, 4, 4}));  // doppio
+  TEST_ASSERT_FALSE(isValidChannelMap({0, 1, 2, 3, 16, 5})); // non esiste
+  TEST_ASSERT_FALSE(isValidChannelMap({0, 1, 2, 3, 4, 16})); // non esiste
+}
+
+void test_decode_blackbox_read() {
+  uint8_t frame[MAX_FRAME];
+  size_t length = vectorBytes("blackbox_read", frame);
+  FrameParser parser;
+  TEST_ASSERT_EQUAL(1, feedAll(parser, frame, length));
+
+  BlackboxReadMsg msg{};
+  TEST_ASSERT_TRUE(
+      decodeBlackboxRead(parser.getPayload(), parser.getLength(), msg));
+  TEST_ASSERT_EQUAL_UINT16(7, msg.id);
+  TEST_ASSERT_EQUAL_UINT16(100, msg.first);
+  TEST_ASSERT_EQUAL_UINT16(250, msg.count);
+
+  TEST_ASSERT_FALSE(decodeBlackboxRead(frame + 3, 5, msg));
+  TEST_ASSERT_FALSE(decodeBlackboxRead(frame + 3, 7, msg));
+}
+
+void test_decode_calibrate_gyro() {
+  uint8_t frame[MAX_FRAME];
+  size_t length = vectorBytes("calibrate_gyro", frame);
+  FrameParser parser;
+  TEST_ASSERT_EQUAL(1, feedAll(parser, frame, length));
+
+  TEST_ASSERT_EQUAL_UINT8(CALIBRATE_GYRO, parser.getType());
+  TEST_ASSERT_TRUE(
+      decodeCalibrateGyro(parser.getPayload(), parser.getLength()));
+  TEST_ASSERT_FALSE(decodeCalibrateGyro(frame + 3, 1));
 }
 
 void test_decode_wrong_length() {
@@ -478,6 +649,63 @@ void test_session_set_deadband_out_of_range_ignored() {
   TEST_ASSERT_FALSE(session.takeDeadband(msg));
 }
 
+void test_session_set_motor_direction_without_hello_ignored() {
+  Session session;
+  deliver(session, "set_motor_direction_1_reversed", 1000);
+  MotorDirectionMsg msg{0, 0};
+  TEST_ASSERT_FALSE(session.takeMotorDirection(msg));
+}
+
+void test_session_set_motor_direction_is_taken_once() {
+  Session session;
+  deliver(session, "hello_v1", 1000);
+  deliver(session, "set_motor_direction_1_reversed", 2000);
+
+  MotorDirectionMsg msg{0, 0};
+  TEST_ASSERT_TRUE(session.takeMotorDirection(msg));
+  TEST_ASSERT_EQUAL_UINT8(1, msg.motor);
+  TEST_ASSERT_EQUAL_UINT8(1, msg.reversed);
+  TEST_ASSERT_FALSE(session.takeMotorDirection(msg));
+}
+
+void test_session_set_motor_direction_out_of_range_ignored() {
+  Session session;
+  deliver(session, "hello_v1", 1000);
+  deliver(session, "set_motor_direction_4", 2000);
+  deliver(session, "set_motor_direction_reversed_2", 3000);
+  MotorDirectionMsg msg{0, 0};
+  TEST_ASSERT_FALSE(session.takeMotorDirection(msg));
+}
+
+void test_session_set_tuning_without_hello_ignored() {
+  Session session;
+  deliver(session, "set_tuning", 1000);
+  TuningMsg msg{};
+  TEST_ASSERT_FALSE(session.takeTuning(msg));
+}
+
+void test_session_set_tuning_is_taken_once() {
+  Session session;
+  deliver(session, "hello_v1", 1000);
+  deliver(session, "set_tuning", 2000);
+
+  TuningMsg msg{};
+  TEST_ASSERT_TRUE(session.takeTuning(msg));
+  TEST_ASSERT_TRUE(msg.pitch.p == 1.75f);
+  TEST_ASSERT_EQUAL_UINT16(400, msg.yaw.rate);
+  TEST_ASSERT_FALSE(session.takeTuning(msg));
+}
+
+void test_session_set_tuning_out_of_range_ignored() {
+  Session session;
+  deliver(session, "hello_v1", 1000);
+  deliver(session, "set_tuning_p_11", 2000);
+  deliver(session, "set_tuning_d_nan", 3000);
+  deliver(session, "set_tuning_rate_2001", 4000);
+  TuningMsg msg{};
+  TEST_ASSERT_FALSE(session.takeTuning(msg));
+}
+
 void test_session_set_channel_map_without_hello_ignored() {
   Session session;
   deliver(session, "set_channel_map_taer", 1000);
@@ -494,6 +722,7 @@ void test_session_set_channel_map_is_taken_once() {
   TEST_ASSERT_TRUE(session.takeChannelMap(msg));
   TEST_ASSERT_EQUAL_UINT8(0, msg.throttle);
   TEST_ASSERT_EQUAL_UINT8(4, msg.arm);
+  TEST_ASSERT_EQUAL_UINT8(5, msg.record);
   TEST_ASSERT_FALSE(session.takeChannelMap(msg));
 }
 
@@ -506,6 +735,69 @@ void test_session_set_channel_map_invalid_ignored() {
   TEST_ASSERT_FALSE(session.takeChannelMap(msg));
 }
 
+void test_session_blackbox_read_without_hello_ignored() {
+  Session session;
+  deliver(session, "blackbox_read", 1000);
+  BlackboxReadMsg msg{};
+  TEST_ASSERT_FALSE(session.takeBlackboxRead(msg));
+}
+
+void test_session_blackbox_read_is_taken_once() {
+  Session session;
+  deliver(session, "hello_v1", 1000);
+  deliver(session, "blackbox_read", 2000);
+
+  BlackboxReadMsg msg{};
+  TEST_ASSERT_TRUE(session.takeBlackboxRead(msg));
+  TEST_ASSERT_EQUAL_UINT16(100, msg.first);
+  TEST_ASSERT_EQUAL_UINT16(250, msg.count);
+  TEST_ASSERT_FALSE(session.takeBlackboxRead(msg));
+}
+
+void test_session_calibrate_gyro_without_hello_ignored() {
+  Session session;
+  deliver(session, "calibrate_gyro", 1000);
+  TEST_ASSERT_FALSE(session.takeGyroCalibration());
+}
+
+void test_session_calibrate_gyro_is_taken_once() {
+  Session session;
+  deliver(session, "hello_v1", 1000);
+  deliver(session, "calibrate_gyro", 2000);
+
+  TEST_ASSERT_TRUE(session.takeGyroCalibration());
+  TEST_ASSERT_FALSE(session.takeGyroCalibration());
+}
+
+void test_session_calibrate_gyro_wrong_length_ignored() {
+  Session session;
+  deliver(session, "hello_v1", 1000);
+  deliver(session, "calibrate_gyro_1_byte", 2000);
+  TEST_ASSERT_FALSE(session.takeGyroCalibration());
+}
+
+void test_session_blackbox_read_of_zero_ignored() {
+  Session session;
+  deliver(session, "hello_v1", 1000);
+
+  uint8_t frame[MAX_FRAME];
+  encodeBlackboxRead({7, 100, 0}, frame);
+  session.handleFrame(frame[2], frame + 3, frame[1], 2000);
+
+  BlackboxReadMsg msg{};
+  TEST_ASSERT_FALSE(session.takeBlackboxRead(msg));
+}
+
+void test_session_blackbox_read_forgotten_on_timeout() {
+  Session session;
+  deliver(session, "hello_v1", 1000);
+  deliver(session, "blackbox_read", 2000);
+  session.update(1000 + Session::TIMEOUT_US);
+
+  BlackboxReadMsg msg{};
+  TEST_ASSERT_FALSE(session.takeBlackboxRead(msg));
+}
+
 static int runTests() {
   UNITY_BEGIN();
   RUN_TEST(test_crc8_standard_vector);
@@ -514,12 +806,19 @@ static int runTests() {
   RUN_TEST(test_encode_set_alignment);
   RUN_TEST(test_encode_set_deadband);
   RUN_TEST(test_encode_set_channel_map);
+  RUN_TEST(test_encode_set_motor_direction);
+  RUN_TEST(test_encode_set_tuning);
   RUN_TEST(test_encode_config);
   RUN_TEST(test_encode_info);
   RUN_TEST(test_encode_imu);
   RUN_TEST(test_encode_rc);
   RUN_TEST(test_encode_status);
   RUN_TEST(test_encode_battery);
+  RUN_TEST(test_encode_blackbox_status);
+  RUN_TEST(test_encode_blackbox_read);
+  RUN_TEST(test_encode_calibrate_gyro);
+  RUN_TEST(test_encode_blackbox_data);
+  RUN_TEST(test_encode_blackbox_data_at_most_5_samples);
   RUN_TEST(test_encode_log_utf8);
   RUN_TEST(test_encode_null_text);
   RUN_TEST(test_encode_long_text_is_truncated);
@@ -533,8 +832,13 @@ static int runTests() {
   RUN_TEST(test_decode_set_streams);
   RUN_TEST(test_decode_set_alignment);
   RUN_TEST(test_decode_set_deadband);
+  RUN_TEST(test_decode_set_motor_direction);
+  RUN_TEST(test_decode_set_tuning);
+  RUN_TEST(test_is_valid_tuning);
   RUN_TEST(test_decode_set_channel_map);
   RUN_TEST(test_is_valid_channel_map);
+  RUN_TEST(test_decode_blackbox_read);
+  RUN_TEST(test_decode_calibrate_gyro);
   RUN_TEST(test_decode_wrong_length);
   RUN_TEST(test_session_starts_disconnected);
   RUN_TEST(test_session_hello_connects_and_replies_info);
@@ -552,9 +856,22 @@ static int runTests() {
   RUN_TEST(test_session_set_deadband_without_hello_ignored);
   RUN_TEST(test_session_set_deadband_is_taken_once);
   RUN_TEST(test_session_set_deadband_out_of_range_ignored);
+  RUN_TEST(test_session_set_motor_direction_without_hello_ignored);
+  RUN_TEST(test_session_set_motor_direction_is_taken_once);
+  RUN_TEST(test_session_set_motor_direction_out_of_range_ignored);
+  RUN_TEST(test_session_set_tuning_without_hello_ignored);
+  RUN_TEST(test_session_set_tuning_is_taken_once);
+  RUN_TEST(test_session_set_tuning_out_of_range_ignored);
   RUN_TEST(test_session_set_channel_map_without_hello_ignored);
   RUN_TEST(test_session_set_channel_map_is_taken_once);
   RUN_TEST(test_session_set_channel_map_invalid_ignored);
+  RUN_TEST(test_session_blackbox_read_without_hello_ignored);
+  RUN_TEST(test_session_blackbox_read_is_taken_once);
+  RUN_TEST(test_session_blackbox_read_of_zero_ignored);
+  RUN_TEST(test_session_calibrate_gyro_without_hello_ignored);
+  RUN_TEST(test_session_calibrate_gyro_is_taken_once);
+  RUN_TEST(test_session_calibrate_gyro_wrong_length_ignored);
+  RUN_TEST(test_session_blackbox_read_forgotten_on_timeout);
   return UNITY_END();
 }
 

@@ -58,6 +58,20 @@ void test_decode_negative_values_twos_complement() {
   TEST_ASSERT_EQUAL_INT16(0, raw.gyro.z);
 }
 
+void test_decode_gyro_matches_full_sample() {
+  // Solo gyro: 6 byte da 0x43, come nella misura completa.
+  const uint8_t sample[SAMPLE_BYTES] = {1, 2, 3, 4, 5, 6, 0xAA, 0xBB,
+                                        0x07, 0x08, 0xF6, 0x5C, 0x80, 0x00};
+  RawVec3 gyro = decodeGyro(&sample[8]);
+  RawSample raw = decodeSample(sample);
+  TEST_ASSERT_EQUAL_INT16(0x0708, gyro.x);
+  TEST_ASSERT_EQUAL_INT16(-2468, gyro.y);
+  TEST_ASSERT_EQUAL_INT16(-32768, gyro.z);
+  TEST_ASSERT_EQUAL_INT16(raw.gyro.x, gyro.x);
+  TEST_ASSERT_EQUAL_INT16(raw.gyro.y, gyro.y);
+  TEST_ASSERT_EQUAL_INT16(raw.gyro.z, gyro.z);
+}
+
 void test_decode_ignores_temperature() {
   uint8_t a[SAMPLE_BYTES] = {1, 2, 3, 4, 5, 6, 0x00, 0x00, 7, 8, 9, 10, 11, 12};
   uint8_t b[SAMPLE_BYTES] = {1, 2, 3, 4, 5, 6, 0xFF, 0xFF, 7, 8, 9, 10, 11, 12};
@@ -153,6 +167,31 @@ void test_calibrated_gyro_reads_zero_at_rest() {
   TEST_ASSERT_FLOAT_WITHIN(TOL, 0.0f, g.z);
 }
 
+void test_deviation_zero_without_motion() {
+  GyroCalibration cal;
+  TEST_ASSERT_EQUAL_FLOAT(0.0f, cal.computeDeviationDps());
+  for (int i = 0; i < 2000; i++)
+    cal.add(rawWithGyro(-250, 120, 70)); // un offset grande non conta
+  TEST_ASSERT_FLOAT_WITHIN(TOL, 0.0f, cal.computeDeviationDps());
+}
+
+void test_deviation_is_the_axis_that_moves_most() {
+  GyroCalibration cal;
+  for (int i = 0; i < 2000; i++) {
+    int16_t swing = i % 2 == 0 ? 16 : -16; // ±1 °/s circa sullo yaw
+    cal.add(rawWithGyro(100 + 3 * (i % 2), -40, 100 + swing));
+  }
+  TEST_ASSERT_FLOAT_WITHIN(TOL, 16.0f / 16.4f, cal.computeDeviationDps());
+  TEST_ASSERT_FLOAT_WITHIN(TOL, 100.0f / 16.4f, cal.computeOffsetDps().z);
+}
+
+void test_deviation_full_scale_does_not_overflow() {
+  GyroCalibration cal;
+  for (int i = 0; i < 2000; i++)
+    cal.add(rawWithGyro(i % 2 == 0 ? 32767 : -32768, 0, 0));
+  TEST_ASSERT_FLOAT_WITHIN(0.1f, 32767.5f / 16.4f, cal.computeDeviationDps());
+}
+
 // ---------- convertToBody ----------
 
 // Il montaggio della breadboard: avanti = -y, destra = -x, giù = -z del chip.
@@ -240,6 +279,7 @@ static int runAllTests() {
   UNITY_BEGIN();
   RUN_TEST(test_decode_reads_big_endian_axes_in_order);
   RUN_TEST(test_decode_negative_values_twos_complement);
+  RUN_TEST(test_decode_gyro_matches_full_sample);
   RUN_TEST(test_decode_ignores_temperature);
   RUN_TEST(test_accel_2048_counts_is_1g);
   RUN_TEST(test_accel_full_scale_is_16g);
@@ -249,6 +289,9 @@ static int runAllTests() {
   RUN_TEST(test_calibration_is_average_in_dps);
   RUN_TEST(test_calibration_full_scale_does_not_overflow);
   RUN_TEST(test_calibrated_gyro_reads_zero_at_rest);
+  RUN_TEST(test_deviation_zero_without_motion);
+  RUN_TEST(test_deviation_is_the_axis_that_moves_most);
+  RUN_TEST(test_deviation_full_scale_does_not_overflow);
   RUN_TEST(test_body_follows_board_alignment);
   RUN_TEST(test_body_flat_at_rest_reads_minus_1g_down);
   RUN_TEST(test_body_identity_alignment_changes_nothing);

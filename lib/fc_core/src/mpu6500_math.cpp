@@ -1,5 +1,10 @@
 #include "mpu6500_math.h"
 
+#include <algorithm>
+#include <cmath>
+
+using namespace std;
+
 namespace mpu6500 {
 
 // Il sensore misura su 16 bit, ma ogni registro contiene un solo byte: ogni
@@ -26,11 +31,15 @@ RawSample decodeSample(const uint8_t *data) {
 
   // data[6], data[7] = temperatura (0x41, 0x42): per ora la saltiamo
 
-  raw.gyro.x = readBigEndian16(&data[8]);  // 0x43, 0x44
-  raw.gyro.y = readBigEndian16(&data[10]); // 0x45, 0x46
-  raw.gyro.z = readBigEndian16(&data[12]); // 0x47, 0x48
+  raw.gyro = decodeGyro(&data[8]); // da 0x43
 
   return raw;
+}
+
+RawVec3 decodeGyro(const uint8_t *data) {
+  return {readBigEndian16(&data[0]),  // 0x43, 0x44
+          readBigEndian16(&data[2]),  // 0x45, 0x46
+          readBigEndian16(&data[4])}; // 0x47, 0x48
 }
 
 Vec3 convertAccelToG(const RawSample &raw) {
@@ -48,6 +57,9 @@ void GyroCalibration::add(const RawSample &raw) {
   sumX += raw.gyro.x;
   sumY += raw.gyro.y;
   sumZ += raw.gyro.z;
+  sumSqX += int64_t(raw.gyro.x) * raw.gyro.x;
+  sumSqY += int64_t(raw.gyro.y) * raw.gyro.y;
+  sumSqZ += int64_t(raw.gyro.z) * raw.gyro.z;
   samples++;
 }
 
@@ -60,6 +72,28 @@ Vec3 GyroCalibration::computeOffsetDps() const {
   return {(float)sumX / samples / GYRO_LSB_PER_DPS,
           (float)sumY / samples / GYRO_LSB_PER_DPS,
           (float)sumZ / samples / GYRO_LSB_PER_DPS};
+}
+
+namespace {
+
+// Varianza = media dei quadrati - quadrato della media. In double: i due
+// termini sono grandi e quasi uguali, in float si perderebbe la differenza.
+double deviationCounts(int32_t sum, int64_t sumSq, int samples) {
+  double mean = double(sum) / samples;
+  double variance = double(sumSq) / samples - mean * mean;
+  return sqrt(max(variance, 0.0));
+}
+
+} // namespace
+
+float GyroCalibration::computeDeviationDps() const {
+  if (samples == 0)
+    return 0.0f;
+
+  double deviation = max({deviationCounts(sumX, sumSqX, samples),
+                               deviationCounts(sumY, sumSqY, samples),
+                               deviationCounts(sumZ, sumSqZ, samples)});
+  return float(deviation / GYRO_LSB_PER_DPS);
 }
 
 } // namespace mpu6500

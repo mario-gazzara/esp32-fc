@@ -47,6 +47,9 @@ namespace mpu6500 {
 // 6 di accelerometro, 2 di temperatura, 6 di giroscopio.
 constexpr int SAMPLE_BYTES = 14;
 
+// Solo il giroscopio, da GYRO_XOUT_H (0x43): 6 byte invece di 14.
+constexpr int GYRO_BYTES = 6;
+
 // Sensibilità dell'accelerometro con fondo scala ±16 g (impostato da
 // Mpu6500::begin()): 2048 conteggi = 1 g. Dal datasheet, tabella
 // dell'accelerometro. (Con il ±2 g di fabbrica erano 16384.)
@@ -72,6 +75,9 @@ struct RawSample {
 // a 16 bit di accelerometro e giroscopio.
 RawSample decodeSample(const uint8_t *data);
 
+// Ricompone i 6 byte del solo giroscopio (data[0] = registro 0x43).
+RawVec3 decodeGyro(const uint8_t *data);
+
 // Da conteggi grezzi a g.
 Vec3 convertAccelToG(const RawSample &raw);
 
@@ -81,7 +87,8 @@ Vec3 convertGyroToDps(const RawSample &raw, const Vec3 &offset);
 
 // Media delle letture del giroscopio fatte da fermo. Con il sensore immobile
 // il gyro dovrebbe leggere 0, quindi la media di tante letture è proprio il
-// suo errore fisso (offset).
+// suo errore fisso (offset). La deviazione standard dice se era davvero
+// fermo: il rumore da solo resta sotto 0.2 °/s.
 class GyroCalibration {
 public:
   void add(const RawSample &raw);
@@ -90,12 +97,19 @@ public:
   // Offset in °/s. Senza letture restituisce 0 (niente divisione per zero).
   Vec3 computeOffsetDps() const;
 
+  // La deviazione standard più alta dei tre assi, in °/s. Senza letture 0.
+  float computeDeviationDps() const;
+
 private:
   // int32_t perché la somma di 1000 valori a 16 bit non ci sta in un
   // int16_t. Ci stanno fino a 65536 letture a fondo scala.
   int32_t sumX = 0;
   int32_t sumY = 0;
   int32_t sumZ = 0;
+  // I quadrati arrivano a 2^30 l'uno: servono 64 bit.
+  int64_t sumSqX = 0;
+  int64_t sumSqY = 0;
+  int64_t sumSqZ = 0;
   int samples = 0;
 };
 

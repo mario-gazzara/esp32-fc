@@ -1,5 +1,6 @@
 #include "fc_protocol.h"
 
+#include <cmath>
 #include <cstring>
 
 namespace fcp {
@@ -18,9 +19,16 @@ constexpr size_t RC_LEN = 4 + CHANNELS * 2 + 2; // 38
 constexpr size_t STATUS_LEN = 3 * 2 + 4;        // 10
 constexpr size_t SET_ALIGNMENT_LEN = 1;
 constexpr size_t SET_DEADBAND_LEN = 2;
-constexpr size_t SET_CHANNEL_MAP_LEN = 5;
-constexpr size_t CONFIG_LEN = 3 + SET_CHANNEL_MAP_LEN;
+constexpr size_t SET_CHANNEL_MAP_LEN = 6;
+constexpr size_t SET_MOTOR_DIRECTION_LEN = 2;
+constexpr size_t AXIS_TUNING_LEN = 3 * 4 + 2;
+constexpr size_t SET_TUNING_LEN = 3 * AXIS_TUNING_LEN; // 42
+constexpr size_t CONFIG_LEN = 3 + SET_CHANNEL_MAP_LEN + SET_TUNING_LEN;
 constexpr size_t BATTERY_LEN = 2 * 2;
+constexpr size_t BLACKBOX_STATUS_LEN = 4 * 2 + 1;
+constexpr size_t BLACKBOX_READ_LEN = 3 * 2;
+constexpr size_t CALIBRATE_GYRO_LEN = 0;
+constexpr size_t BLACKBOX_DATA_HEADER_LEN = 2 + 2 + 1;
 
 // Little-endian: prima il byte meno significativo. Lo scriviamo a mano invece
 // di copiare la struct con memcpy, così il risultato non dipende dal
@@ -30,13 +38,15 @@ void putU16(uint8_t *ptr, uint16_t v) {
   ptr[1] = uint8_t(v >> 8);
 }
 
-// Stesso ordine in SET_CHANNEL_MAP e in CONFIG: roll, pitch, gas, yaw, arm.
+// Stesso ordine in SET_CHANNEL_MAP e in CONFIG: roll, pitch, gas, yaw, arm,
+// registrazione.
 void putChannelMap(uint8_t *ptr, const ChannelMapMsg &map) {
   ptr[0] = map.roll;
   ptr[1] = map.pitch;
   ptr[2] = map.throttle;
   ptr[3] = map.yaw;
   ptr[4] = map.arm;
+  ptr[5] = map.record;
 }
 
 void putU32(uint8_t *ptr, uint32_t v) {
@@ -54,7 +64,62 @@ void putF32(uint8_t *ptr, float v) {
   putU32(ptr, bits);
 }
 
+// Stesso ordine in SET_TUNING e in CONFIG: roll, pitch, yaw, ognuno P, I, D e
+// rate.
+void putTuning(uint8_t *ptr, const TuningMsg &tuning) {
+  const AxisTuningMsg axes[] = {tuning.roll, tuning.pitch, tuning.yaw};
+
+  for (const AxisTuningMsg &axis : axes) {
+    putF32(ptr + 0, axis.p);
+    putF32(ptr + 4, axis.i);
+    putF32(ptr + 8, axis.d);
+    putU16(ptr + 12, axis.rate);
+    ptr += AXIS_TUNING_LEN;
+  }
+}
+
+// Da valore fisico a intero: value × scale arrotondato, tenuto nei limiti del
+// tipo. Un NaN finisce al minimo.
+int16_t toFixed(float value, float scale) {
+  float scaled = roundf(value * scale);
+  if (scaled >= 32767.0f)
+    return 32767;
+  if (!(scaled > -32768.0f))
+    return -32768;
+  return int16_t(scaled);
+}
+
+uint16_t toFixedUnsigned(float value, float scale) {
+  float scaled = roundf(value * scale);
+  if (scaled >= 65535.0f)
+    return 65535;
+  if (!(scaled > 0.0f))
+    return 0;
+  return uint16_t(scaled);
+}
+
+void putI16(uint8_t *ptr, int16_t v) { putU16(ptr, uint16_t(v)); }
+
 uint16_t getU16(const uint8_t *ptr) { return uint16_t(ptr[0] | (ptr[1] << 8)); }
+
+uint32_t getU32(const uint8_t *ptr) {
+  return uint32_t(ptr[0]) | uint32_t(ptr[1]) << 8 | uint32_t(ptr[2]) << 16 |
+         uint32_t(ptr[3]) << 24;
+}
+
+float getF32(const uint8_t *ptr) {
+  uint32_t bits = getU32(ptr);
+  float v;
+  memcpy(&v, &bits, sizeof(v));
+  return v;
+}
+
+AxisTuningMsg getAxisTuning(const uint8_t *ptr) {
+  return {getF32(ptr), getF32(ptr + 4), getF32(ptr + 8), getU16(ptr + 12)};
+}
+
+// Il confronto con un NaN è sempre falso: un NaN non passa.
+bool inRange(float value, float max) { return value >= 0.0f && value <= max; }
 
 // Aggiunge un byte al CRC: serve al parser, che riceve un byte alla volta.
 uint8_t updateCrc8(uint8_t crc, uint8_t byte) {
@@ -142,11 +207,27 @@ size_t encodeSetChannelMap(const ChannelMapMsg &msg, uint8_t *out) {
   return finishFrame(SET_CHANNEL_MAP, SET_CHANNEL_MAP_LEN, out);
 }
 
+size_t encodeSetMotorDirection(const MotorDirectionMsg &msg, uint8_t *out) {
+  out[PAYLOAD_INDEX + 0] = msg.motor;
+  out[PAYLOAD_INDEX + 1] = msg.reversed;
+  return finishFrame(SET_MOTOR_DIRECTION, SET_MOTOR_DIRECTION_LEN, out);
+}
+
+size_t encodeSetTuning(const TuningMsg &msg, uint8_t *out) {
+  putTuning(out + PAYLOAD_INDEX, msg);
+  return finishFrame(SET_TUNING, SET_TUNING_LEN, out);
+}
+
+size_t encodeCalibrateGyro(uint8_t *out) {
+  return finishFrame(CALIBRATE_GYRO, CALIBRATE_GYRO_LEN, out);
+}
+
 size_t encodeConfig(const ConfigMsg &msg, uint8_t *out) {
   out[PAYLOAD_INDEX + 0] = msg.alignment;
   out[PAYLOAD_INDEX + 1] = msg.deadband;
   out[PAYLOAD_INDEX + 2] = msg.yawDeadband;
   putChannelMap(out + PAYLOAD_INDEX + 3, msg.channelMap);
+  putTuning(out + PAYLOAD_INDEX + 3 + SET_CHANNEL_MAP_LEN, msg.tuning);
   return finishFrame(CONFIG, CONFIG_LEN, out);
 }
 
@@ -185,6 +266,66 @@ size_t encodeBattery(const BatteryMsg &msg, uint8_t *out) {
   putU16(payload + 0, msg.voltageMv);
   putU16(payload + 2, msg.pinMv);
   return finishFrame(BATTERY, BATTERY_LEN, out);
+}
+
+size_t encodeBlackboxStatus(const BlackboxStatusMsg &msg, uint8_t *out) {
+  uint8_t *payload = out + PAYLOAD_INDEX;
+  putU16(payload + 0, msg.id);
+  putU16(payload + 2, msg.samples);
+  putU16(payload + 4, msg.capacity);
+  putU16(payload + 6, msg.rateHz);
+  payload[8] = msg.recording;
+  return finishFrame(BLACKBOX_STATUS, BLACKBOX_STATUS_LEN, out);
+}
+
+size_t encodeBlackboxRead(const BlackboxReadMsg &msg, uint8_t *out) {
+  uint8_t *payload = out + PAYLOAD_INDEX;
+  putU16(payload + 0, msg.id);
+  putU16(payload + 2, msg.first);
+  putU16(payload + 4, msg.count);
+  return finishFrame(BLACKBOX_READ, BLACKBOX_READ_LEN, out);
+}
+
+// Tempo, poi per roll, pitch e yaw setpoint, gyro, P, I e D, poi i motori.
+void encodeBlackboxSample(const BlackboxSample &sample, uint8_t *out) {
+  putU32(out, sample.timeUs);
+  uint8_t *ptr = out + 4;
+
+  const BlackboxAxis *axes[] = {&sample.roll, &sample.pitch, &sample.yaw};
+
+  for (const BlackboxAxis *axis : axes) {
+    putI16(ptr + 0, toFixed(axis->setpoint, BLACKBOX_RATE_SCALE));
+    putI16(ptr + 2, toFixed(axis->gyro, BLACKBOX_RATE_SCALE));
+    putI16(ptr + 4, toFixed(axis->p, BLACKBOX_TERM_SCALE));
+    putI16(ptr + 6, toFixed(axis->i, BLACKBOX_TERM_SCALE));
+    putI16(ptr + 8, toFixed(axis->d, BLACKBOX_TERM_SCALE));
+    ptr += 10;
+  }
+
+  for (float motor : sample.motors) {
+    putU16(ptr, toFixedUnsigned(motor, BLACKBOX_TERM_SCALE));
+    ptr += 2;
+  }
+}
+
+size_t encodeBlackboxData(uint16_t id, uint16_t first,
+                          const uint8_t *const *samples, uint8_t count,
+                          uint8_t *out) {
+  if (count > BLACKBOX_SAMPLES_PER_FRAME)
+    count = BLACKBOX_SAMPLES_PER_FRAME;
+
+  uint8_t *payload = out + PAYLOAD_INDEX;
+  putU16(payload + 0, id);
+  putU16(payload + 2, first);
+  payload[4] = count;
+
+  uint8_t *ptr = payload + BLACKBOX_DATA_HEADER_LEN;
+  for (uint8_t s = 0; s < count; s++)
+    memcpy(ptr + s * BLACKBOX_SAMPLE_LEN, samples[s], BLACKBOX_SAMPLE_LEN);
+
+  return finishFrame(BLACKBOX_DATA,
+                     BLACKBOX_DATA_HEADER_LEN + count * BLACKBOX_SAMPLE_LEN,
+                     out);
 }
 
 size_t encodeInfo(uint8_t version, const char *firmware, uint8_t *out) {
@@ -278,12 +419,45 @@ bool decodeSetChannelMap(const uint8_t *payload, size_t length,
   msg.throttle = payload[2];
   msg.yaw = payload[3];
   msg.arm = payload[4];
+  msg.record = payload[5];
   return true;
 }
 
+bool decodeSetMotorDirection(const uint8_t *payload, size_t length,
+                             MotorDirectionMsg &msg) {
+  if (length != SET_MOTOR_DIRECTION_LEN)
+    return false;
+  msg.motor = payload[0];
+  msg.reversed = payload[1];
+  return true;
+}
+
+bool decodeSetTuning(const uint8_t *payload, size_t length, TuningMsg &msg) {
+  if (length != SET_TUNING_LEN)
+    return false;
+  msg.roll = getAxisTuning(payload);
+  msg.pitch = getAxisTuning(payload + AXIS_TUNING_LEN);
+  msg.yaw = getAxisTuning(payload + 2 * AXIS_TUNING_LEN);
+  return true;
+}
+
+bool decodeBlackboxRead(const uint8_t *payload, size_t length,
+                        BlackboxReadMsg &msg) {
+  if (length != BLACKBOX_READ_LEN)
+    return false;
+  msg.id = getU16(payload + 0);
+  msg.first = getU16(payload + 2);
+  msg.count = getU16(payload + 4);
+  return true;
+}
+
+bool decodeCalibrateGyro(const uint8_t *, size_t length) {
+  return length == CALIBRATE_GYRO_LEN;
+}
+
 bool isValidChannelMap(const ChannelMapMsg &msg) {
-  const uint8_t channels[] = {msg.roll, msg.pitch, msg.throttle, msg.yaw,
-                              msg.arm};
+  const uint8_t channels[] = {msg.roll, msg.pitch, msg.throttle,
+                              msg.yaw,  msg.arm,   msg.record};
   constexpr size_t count = sizeof(channels);
 
   for (size_t i = 0; i < count; i++) {
@@ -293,6 +467,17 @@ bool isValidChannelMap(const ChannelMapMsg &msg) {
       if (channels[i] == channels[j])
         return false;
     }
+  }
+  return true;
+}
+
+bool isValidTuning(const TuningMsg &msg) {
+  const AxisTuningMsg axes[] = {msg.roll, msg.pitch, msg.yaw};
+
+  for (const AxisTuningMsg &axis : axes) {
+    if (!inRange(axis.p, MAX_P) || !inRange(axis.i, MAX_I) ||
+        !inRange(axis.d, MAX_D) || axis.rate > MAX_RATE)
+      return false;
   }
   return true;
 }
